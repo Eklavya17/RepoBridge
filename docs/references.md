@@ -11,16 +11,26 @@ Each entry is grouped by role. "Repo" links were checked with `git ls-remote` on
 - **SWE-Pruner**: https://arxiv.org/abs/2601.16746
 - **Context as a Tool** (CAT): https://arxiv.org/abs/2512.22087
 - **On Problems of Implicit Context Compression for SWE Agents**: https://arxiv.org/abs/2605.11051
-- **Rivet**: arXiv 2610.34967, cited in the team's .docx plan. **Unverified**: no matching paper was found online.
+- **Rivet**: Utility-Preserving Context Control for Repository-Level Coding Agents. https://arxiv.org/abs/2610.34967 (confirmed 2026-11-30; grounding, utility linking and budget shaping; see `build_plan.md`)
+- **The Complexity Trap** (observation masking vs. LLM summarization): https://arxiv.org/abs/2508.21433
 
 ## Repository graphs and retrieval
 - **ARISE**: https://arxiv.org/abs/2605.03117. Repo: https://github.com/FARD-Lab/ARISE
 - **LocAgent** (ACL 2025): https://arxiv.org/abs/2503.09089. Repo: https://github.com/gersteinlab/LocAgent
 - **RepoScope** (ICSE 2026): https://arxiv.org/abs/2507.14791
 - **RepoLens**: https://arxiv.org/abs/2509.21427
+- **CoSIL** (ASE 2025): https://arxiv.org/abs/2503.22424
+- **Agentless**: https://arxiv.org/abs/2407.01489. Repo: https://github.com/OpenAutoCoder/Agentless
 - **CodexGraph**, **RepoGraph**: related graph-retrieval systems, still to be read.
 
+## Agent architecture and memory
+- **MASAI**: https://arxiv.org/abs/2406.11638
+- **MetaGPT**: https://arxiv.org/abs/2308.00352
+- **SWE-Exp**: https://arxiv.org/abs/2507.23361
+- **SWE-Debate**: https://arxiv.org/abs/2507.23348
+
 ## Debugging and vulnerabilities
+- **IRIS** (ICLR 2025): https://arxiv.org/abs/2405.17238
 - **RepoAudit** (ICML 2025): https://arxiv.org/abs/2501.18160. Repo: https://github.com/PurCL/RepoAudit
 - **TraceCoder**: https://arxiv.org/abs/2602.06875
 - **PracRepair**, **GraphLocator**, **ProtocolGuard**, **VulTriage**, **VulnGym**: see `docs/research/Debugging Architectures/`
