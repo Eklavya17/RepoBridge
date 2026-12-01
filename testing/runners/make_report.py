@@ -66,7 +66,7 @@ def chart(rows: list[dict], path: Path) -> bool:
         ax.set_ylim(0, 1.05)
         ax.set_title(fx, fontsize=10)
         ax.spines[["top", "right"]].set_visible(False)
-    axes[0][0].legend(frameon=False, fontsize=8, loc="lower right")
+    axes[0][0].legend(frameon=False, fontsize=8, loc="upper left")
     fig.tight_layout()
     fig.savefig(path, dpi=200)
     return True

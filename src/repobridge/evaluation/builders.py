@@ -4,13 +4,14 @@ Every builder has the signature ``build(fixture, budget) -> Pack`` and must resp
 
 - C0: whole files ranked by BM25 against the error text (a plain agent's keyword search).
 - C1: graph expansion from the anchors, packed naively (whole functions, nearest first).
-- C2: the Stage C bundle builder (`repobridge.context`). Not available until Stage C lands.
+- C2: the Stage C bundle builder (`repobridge.context`): expansion + budgeted bundle.
 """
 
 import math
 import re
 from collections import Counter
 
+from repobridge.core import ids
 from repobridge.evaluation.fixture import Fixture
 from repobridge.evaluation.pack import FILE_PREFIX, Pack, PackItem
 from repobridge.evaluation.score import CODE_KINDS
@@ -97,8 +98,20 @@ def build_c1(fx: Fixture, budget: int, depth: int = 3) -> Pack:
 # ------------------------------------------------------------------------ C2: Stage C bundle
 
 
-def build_c2(fx: Fixture, budget: int) -> Pack:
-    raise NotImplementedError("C2 needs the Stage C bundle builder in repobridge.context")
+def build_c2(fx: Fixture, budget: int, depth: int = 3) -> Pack:
+    """Stage C: demand-driven expansion + budgeted bundle with fidelity and placement."""
+    from repobridge.context import build_bundle, expand, resolve_anchors
+
+    anchors = resolve_anchors(fx.graph, names=fx.anchors)
+    built = build_bundle(fx.graph, expand(fx.graph, anchors.entities, max_depth=depth), budget)
+    pack = Pack("C2", budget, unresolved=list(built.bundle.unresolved))
+    for item in built.bundle.items:
+        name = ids.parse_entity_id(item.ref)[1]
+        pack.items.append(
+            PackItem(name, built.texts[item.ref], item.tokens, fidelity=item.fidelity.value)
+        )
+    pack.excluded = [ids.parse_entity_id(r)[1] for r in built.bundle.excluded]
+    return pack
 
 
 BUILDERS = {"C0": build_c0, "C1": build_c1, "C2": build_c2}
