@@ -1,0 +1,51 @@
+digraph G { rankdir=LR; nodesep=0.18; ranksep=0.45; bgcolor="white"; pad=0.2;
+node [fontname="Arial", fontsize=13, shape=box, style="rounded,filled", fillcolor="white", color="#1F2A37"];
+edge [color="#1F2A37", arrowsize=0.7];
+subgraph "cluster_shop/checkout.py" { label="shop/checkout.py"; labeljust=l; fontname="Arial"; fontsize=12; fontcolor="#6B7280"; style="rounded,filled"; fillcolor="#F3F4F6"; color="#9CA3AF";
+n_py_shop_checkout_run_checkout_aaaaaaaaaaaa [label="checkout.run_checkout", color="#1F2A37"];
+}
+subgraph "cluster_shop/config.py" { label="shop/config.py"; labeljust=l; fontname="Arial"; fontsize=12; fontcolor="#6B7280"; style="rounded,filled"; fillcolor="#F3F4F6"; color="#9CA3AF";
+n_py_shop_config_load_aaaaaaaaaaaa [label="config.load", color="#1F2A37"];
+n_py_shop_config_parse_aaaaaaaaaaaa [label="config.parse", color="#1F2A37"];
+}
+subgraph "cluster_shop/discount.py" { label="shop/discount.py"; labeljust=l; fontname="Arial"; fontsize=12; fontcolor="#6B7280"; style="rounded,filled"; fillcolor="#F3F4F6"; color="#9CA3AF";
+n_py_shop_discount_BasePolicy_default_rate_aaaaaaaaaaaa [label="discount.BasePolicy.default_rate", color="#1F2A37"];
+n_py_shop_discount_SeasonalPolicy_rate_for_aaaaaaaaaaaa [label="discount.SeasonalPolicy.rate_for", color="#1F2A37"];
+n_py_shop_discount_lookup_rate_aaaaaaaaaaaa [label="discount.lookup_rate", color="#1F2A37"];
+n_py_shop_discount_resolve_rate_aaaaaaaaaaaa [label="discount.resolve_rate", color="#1F2A37"];
+}
+subgraph "cluster_shop/legacy_pricing.py" { label="shop/legacy_pricing.py"; labeljust=l; fontname="Arial"; fontsize=12; fontcolor="#6B7280"; style="rounded,filled"; fillcolor="#F3F4F6"; color="#9CA3AF";
+n_py_shop_legacy_pricing_apply_rate_legacy_aaaaaaaaaaaa [label="legacy_pricing.apply_rate_legacy", color="#1F2A37"];
+}
+subgraph "cluster_shop/pricing.py" { label="shop/pricing.py"; labeljust=l; fontname="Arial"; fontsize=12; fontcolor="#6B7280"; style="rounded,filled"; fillcolor="#F3F4F6"; color="#9CA3AF";
+n_py_shop_pricing_PriceEngine___init___aaaaaaaaaaaa [label="pricing.PriceEngine.__init__", color="#1F2A37"];
+n_py_shop_pricing_PriceEngine_quote_aaaaaaaaaaaa [label="pricing.PriceEngine.quote", color="#1F2A37"];
+n_py_shop_pricing_PriceEngine_quote_with_hooks_aaaaaaaaaaaa [label="pricing.PriceEngine.quote_with_hooks", color="#1F2A37"];
+n_py_shop_pricing_apply_rate_aaaaaaaaaaaa [label="pricing.apply_rate", color="#1F2A37"];
+n_py_shop_pricing_subtotal_aaaaaaaaaaaa [label="pricing.subtotal", color="#1F2A37"];
+n_py_shop_pricing_total_price_aaaaaaaaaaaa [label="pricing.total_price", color="#1F2A37"];
+}
+subgraph "cluster_tests/test_checkout.py" { label="tests/test_checkout.py"; labeljust=l; fontname="Arial"; fontsize=12; fontcolor="#6B7280"; style="rounded,filled"; fillcolor="#F3F4F6"; color="#9CA3AF";
+n_py_tests_test_checkout_TestEngine_test_quote_aaaaaaaaaaaa [label="TestEngine.test_quote", color="#6D28D9"];
+n_py_tests_test_checkout_test_checkout_with_discount_aaaaaaaaaaaa [label="test_checkout_with_discount", color="#6D28D9"];
+n_py_tests_test_checkout_test_checkout_without_discount_aaaaaaaaaaaa [label="test_checkout_without_discount", color="#6D28D9"];
+}
+n_py_shop_checkout_run_checkout_aaaaaaaaaaaa -> n_py_shop_pricing_total_price_aaaaaaaaaaaa;
+n_py_shop_config_load_aaaaaaaaaaaa -> n_py_shop_config_parse_aaaaaaaaaaaa;
+n_py_shop_config_parse_aaaaaaaaaaaa_u_json_loads [shape=plaintext, style="", fontsize=11, fontcolor="#6B7280", label="? json.loads"]; n_py_shop_config_parse_aaaaaaaaaaaa -> n_py_shop_config_parse_aaaaaaaaaaaa_u_json_loads [style=dashed, color="#9CA3AF"];
+n_py_shop_config_parse_aaaaaaaaaaaa_u_text_strip [shape=plaintext, style="", fontsize=11, fontcolor="#6B7280", label="? text.strip"]; n_py_shop_config_parse_aaaaaaaaaaaa -> n_py_shop_config_parse_aaaaaaaaaaaa_u_text_strip [style=dashed, color="#9CA3AF"];
+n_py_shop_discount_SeasonalPolicy_rate_for_aaaaaaaaaaaa -> n_py_shop_discount_BasePolicy_default_rate_aaaaaaaaaaaa;
+n_py_shop_discount_lookup_rate_aaaaaaaaaaaa_u_settings_get [shape=plaintext, style="", fontsize=11, fontcolor="#6B7280", label="? settings.get"]; n_py_shop_discount_lookup_rate_aaaaaaaaaaaa -> n_py_shop_discount_lookup_rate_aaaaaaaaaaaa_u_settings_get [style=dashed, color="#9CA3AF"];
+n_py_shop_discount_resolve_rate_aaaaaaaaaaaa -> n_py_shop_config_load_aaaaaaaaaaaa;
+n_py_shop_discount_resolve_rate_aaaaaaaaaaaa -> n_py_shop_discount_lookup_rate_aaaaaaaaaaaa;
+n_py_shop_pricing_PriceEngine_quote_aaaaaaaaaaaa -> n_py_shop_pricing_total_price_aaaaaaaaaaaa;
+n_py_shop_pricing_PriceEngine_quote_with_hooks_aaaaaaaaaaaa -> n_py_shop_pricing_PriceEngine_quote_aaaaaaaaaaaa;
+n_py_shop_pricing_PriceEngine_quote_with_hooks_aaaaaaaaaaaa_u_hook [shape=plaintext, style="", fontsize=11, fontcolor="#6B7280", label="? hook"]; n_py_shop_pricing_PriceEngine_quote_with_hooks_aaaaaaaaaaaa -> n_py_shop_pricing_PriceEngine_quote_with_hooks_aaaaaaaaaaaa_u_hook [style=dashed, color="#9CA3AF"];
+n_py_shop_pricing_total_price_aaaaaaaaaaaa -> n_py_shop_discount_resolve_rate_aaaaaaaaaaaa;
+n_py_shop_pricing_total_price_aaaaaaaaaaaa -> n_py_shop_pricing_apply_rate_aaaaaaaaaaaa;
+n_py_shop_pricing_total_price_aaaaaaaaaaaa -> n_py_shop_pricing_subtotal_aaaaaaaaaaaa;
+n_py_tests_test_checkout_TestEngine_test_quote_aaaaaaaaaaaa -> n_py_shop_pricing_PriceEngine___init___aaaaaaaaaaaa;
+n_py_tests_test_checkout_TestEngine_test_quote_aaaaaaaaaaaa_u_PriceEngine___quote [shape=plaintext, style="", fontsize=11, fontcolor="#6B7280", label="? PriceEngine().quote"]; n_py_tests_test_checkout_TestEngine_test_quote_aaaaaaaaaaaa -> n_py_tests_test_checkout_TestEngine_test_quote_aaaaaaaaaaaa_u_PriceEngine___quote [style=dashed, color="#9CA3AF"];
+n_py_tests_test_checkout_test_checkout_with_discount_aaaaaaaaaaaa -> n_py_shop_checkout_run_checkout_aaaaaaaaaaaa;
+n_py_tests_test_checkout_test_checkout_without_discount_aaaaaaaaaaaa -> n_py_shop_checkout_run_checkout_aaaaaaaaaaaa;
+}

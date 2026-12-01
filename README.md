@@ -20,7 +20,7 @@ RepoBridge studies whether careful **context management** can help LLM agents wi
 4. [`docs/branching.md`](docs/branching.md): how `main` and the `task/*` branches work.
 5. [`docs/communication.md`](docs/communication.md): envelopes, plain JSON and NLIP transports.
 6. [`testing/README.md`](testing/README.md): earlier systems, benchmarks and fixtures.
-7. [`docs/architecture_v1.md`](docs/architecture_v1.md): the pipeline and the five design decisions (sub-agents, context, exploration, state, NLIP), the base system and the ablation. Proposed, awaiting sign-off.
+7. [`docs/architecture_v1.md`](docs/architecture_v1.md): the pipeline and the five design decisions (sub-agents, context, exploration, state, NLIP), the base system and the ablation. Accepted; ARISE is the base system.
 8. [`docs/example_runs.md`](docs/example_runs.md): a full run step by step for debugging, optimization and concurrency.
 9. [`docs/build_plan.md`](docs/build_plan.md): paper-backed build steps for Stages C–H and the critical path to the report.
 10. [`docs/team_guide.md`](docs/team_guide.md): who works on what, reading lists, and how the branches merge.

@@ -1,6 +1,6 @@
 # Architecture v1: the pipeline and how it solves each problem
 
-**Status: proposed (2026-12-01). Needs team sign-off.** Once accepted, the decisions in §2–§6 are frozen. Changing one needs an ADR. Only the parameters in §8 stay tunable, and the ablation (§7) runs against this design.
+**Status: accepted (2026-12-01), with ARISE as the base system.** The decisions in §2–§6 are frozen. Changing one needs an ADR. Only the parameters in §8 stay tunable, and the ablation (§7) runs against this design.
 
 This document answers five design questions:
 1. Should agents create sub-agents?
@@ -129,10 +129,11 @@ The pieces are known. Our version adds pins, the completeness check, citation ga
    Observed results are attached to the graph as `observed` edges and values.
 6. **Stop** when a hypothesis is reproduced, the frontier is empty, or the budget is spent. Then move on to repair.
 
-**Mode B, bug hunting without a symptom** (vulnerability detection, finding races). Same loop, but the seeds and direction change:
+**Mode B, bug hunting without a symptom: finding new bugs.** This is in scope and is a main goal. Same loop, but the seeds and direction change:
 
 | Area | Seeds | Direction |
 |---|---|---|
+| Crashes and wrong values | Values that can be missing or `None`: `dict.get(...)`, optional returns, parsed input, early returns | Forward through callers to an operation that fails on them (arithmetic, attribute access, indexing) |
 | Vulnerabilities | Taint sources (inputs, deserialization, file and network reads) | Forward slices toward sinks (RepoAudit-style source → sink exploration) |
 | Concurrency | Shared variables accessed from more than one thread entry | Conflicting access pairs with no guaranteed ordering. Locks are recorded but never used to filter code out |
 | Optimization | Loops whose cost grows with input size, on paths the benchmark exercises | Toward the hot code |
@@ -200,7 +201,7 @@ A full run showing every message is in [`example_runs.md`](example_runs.md).
 
 The ablation runs only after this architecture is signed off.
 
-**Base system to improve on: ARISE** (arXiv 2605.03117). This is a proposal; see [ADR-0005](decisions/ADR-0005-base-system-arise.md).
+**Base system to improve on: ARISE** (arXiv 2605.03117), accepted; see [ADR-0005](decisions/ADR-0005-base-system-arise.md).
 - Recent (2026), MIT-licensed code, Python.
 - Graph plus slicing tools for SWE-agent, reporting 17.3% → 22.0% on SWE-bench Lite.
 - Its stated failures match our questions: slices stop at calls (Q3/Q4), wrong-file localization (Q2/Q3), more tokens than plain SWE-agent (Q2), and no verification of its own claims (Q1 gate).
@@ -229,12 +230,6 @@ Each row adds one layer, with the same model, budget, turn cap and instances:
 ## 8. Parameters, tunable until the final runs
 
 Token budget (2K/4K/8K), masking window, edge weights, expansion depth and node caps, scout cap, number of fixer samples, turn cap.
-
-## 9. Open decisions for the team
-
-1. **Accept ARISE as the base?** The alternative is plain SWE-agent only, which is simpler but weaker as a story.
-2. **Mode B before Dec 8?** Should symptom-free bug hunting (vulnerabilities, races) be in scope, or should the report cover Mode A only?
-3. **Hardware and model** for re-running B0/B1. ARISE used a 32B model needing ≥ 48 GB of GPU memory.
 
 ## References
 

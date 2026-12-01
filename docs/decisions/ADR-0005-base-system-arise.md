@@ -1,6 +1,6 @@
 # ADR-0005: Improve on ARISE; freeze architecture v1 before ablations
 
-**Status:** proposed (2026-12-01). It becomes accepted when the team signs off on [`architecture_v1.md`](../architecture_v1.md).
+**Status:** accepted (2026-12-01).
 
 **Context.** The ablation study needs a fixed architecture and one concrete prior system to improve on. Otherwise gains can't be attributed and the baseline is open to dispute.
 
