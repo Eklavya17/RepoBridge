@@ -2,6 +2,8 @@
 
 This document turns the literature into concrete build steps for the rest of RepoBridge (Stages C–H). Each step names the paper mechanism it borrows, what we change, and how we measure it.
 
+> **Update 2026-12-01:** the base system (ARISE) and the frozen architecture are now in [`architecture_v1.md`](architecture_v1.md). Its ablation (B0/B1/R1–R5) replaces the generic ladder for end-to-end claims. Stages below are unchanged; they build the R-rows.
+
 Status as of **2026-11-30**: Stage A (contracts), Stage B (graph) and the communication layer are on `main`. Everything below is still to build.
 
 > **How to read the numbers.** Paper figures come from the papers' own text. Figures marked † were read from a machine summary of the part of the paper we could not read word for word. Check † numbers against the paper before quoting them in the report.
