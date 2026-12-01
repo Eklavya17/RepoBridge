@@ -180,17 +180,19 @@ In Mode B, a finding needs execution evidence before it counts as a bug: a repro
 
 ## 6. Q5: Where does NLIP fit?
 
-**Decision: NLIP is the boundary between agents when they run as separate processes or services. Inside one process, the same messages travel as plain JSON.**
-- Agents exchange **envelopes** with eight message kinds: work order, result, evidence request and response, invalidate, cancel, ack, error. The envelopes carry typed records and evidence **references**.
-- The NLIP mapping is **built and tested**. Records travel as `structured/json`, references as `ev://` URIs, and the investigation ID as NLIP's conversation token. Both transports deliver identical envelopes (`docs/communication.md`).
+**Decision: all agent-to-agent messages are NLIP messages, including between agents on the same machine.** NLIP is only a message format. It does not change what agents receive, so it is not something the ablation needs to test.
+
+| Where the agents run | Transport | Status |
+|---|---|---|
+| Same Python process (default) | **Option B:** `InProcessNLIPTransport`. Each message is encoded as NLIP and decoded again, passed as a function call | Built (`communication/nlip/inprocess.py`) |
+| Separate processes on one machine, or other machines | **Option A:** `NLIPHTTPTransport` + `make_app` over HTTP (localhost or network) | Built |
+
+- Messages are **envelopes** with eight kinds: work order, result, evidence request and response, invalidate, cancel, ack, error. They carry typed records and evidence **references**.
+- Records travel as `structured/json`, references as `ev://` URIs, and the investigation ID as NLIP's conversation token. All transports deliver identical envelopes (`docs/communication.md`, tests in `tests/unit/test_communication.py`).
 - **Tools are not agents.** The graph, tests and profilers are reached through tool calls (MCP later), not NLIP.
+- **Cost check only:** we report message size and latency for NLIP against plain JSON (`InProcessJSONTransport`) once. Earlier measurement: about 50% more bytes per message.
 
-**When NLIP is used:**
-- Scouts run on different models or machines.
-- An outside agent joins.
-- We measure interoperability.
-
-**When it isn't:** all main results run on the plain in-process transport, so NLIP never confounds them. NLIP gets its own row (transport overhead) in the ablation.
+A full run showing every message is in [`example_runs.md`](example_runs.md).
 
 ---
 
@@ -215,7 +217,7 @@ Each row adds one layer, with the same model, budget, turn cap and instances:
 | R3′ / R3″ | Scouts exchanging prose summaries / all scouts in parallel | Q2 handoffs / Q1 spawn policy |
 | R4 | + ledger and masking | Q2 trajectory |
 | R5 | + fixer and verifier = full RepoBridge | End to end |
-| T | R5 over NLIP | Q5 overhead |
+| T | R5 with plain JSON instead of NLIP | Q5: cost check only (bytes, latency) |
 
 **Statistics:** paired runs, McNemar tests with Holm correction.
 **Metrics:** resolve rate, file/function/line localization, tokens, repeated analyses, unsupported-claim rate, split by call-chain depth.
