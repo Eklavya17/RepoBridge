@@ -231,3 +231,32 @@ def test_real_http_server_round_trip():
             assert transport.request(WORK_ORDER).records == (FND,)
         finally:
             transport.close()
+
+
+# ----------------------------------------------------------------------- option B: in-process NLIP
+
+
+@pytest.mark.parametrize("env", SAMPLES, ids=lambda e: e.kind.value)
+def test_inprocess_nlip_matches_other_transports(env, nlip_transport_factory):
+    from repobridge.communication.nlip.inprocess import InProcessNLIPTransport
+
+    b = InProcessNLIPTransport(echo)
+    assert b.request(env) == InProcessJSONTransport(echo).request(env) == env
+    assert b.request(env) == nlip_transport_factory(echo).request(env)
+    assert b.stats.messages == 2 and b.stats.bytes_out > 0
+
+
+def test_inprocess_nlip_errors_and_correlation():
+    from repobridge.communication.nlip.inprocess import InProcessNLIPTransport
+
+    def broken(env):
+        raise KeyError("CB-0142")
+
+    reply = InProcessNLIPTransport(broken).request(WORK_ORDER)
+    assert reply.kind is MessageKind.ERROR and "KeyError" in reply.error
+
+    def wrong_order(env):
+        return dataclasses.replace(env.reply(MessageKind.ACK), order_id="WO-9999")
+
+    with pytest.raises(ProtocolError, match="reply is for order"):
+        InProcessNLIPTransport(wrong_order).request(WORK_ORDER)
