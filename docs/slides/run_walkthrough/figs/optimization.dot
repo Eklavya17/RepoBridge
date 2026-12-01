@@ -1,0 +1,15 @@
+digraph G { graph [fontname="Arial", fontsize=14, bgcolor="white", pad=0.25]
+node [fontname="Arial", fontsize=13, color="#1F2A37", fontcolor="#1F2A37"]
+edge [fontname="Arial", fontsize=11, color="#6B7280", fontcolor="#6B7280"]
+ rankdir=LR; nodesep=0.35; ranksep=0.7;
+bench [shape=box, style="rounded", color="#6D28D9", label=<bench_report<BR/><FONT POINT-SIZE="10" COLOR="#6B7280">workload: 2,000 users</FONT>>];
+build [shape=box, style="rounded,filled", fillcolor="#FDE9C8", color="#B45309", label=<build_report<BR/><FONT POINT-SIZE="10">cum 96%  ·  self 2%</FONT>>];
+find [shape=box, style="rounded,filled", fillcolor="#FBD5D5", color="#B91C1C", penwidth=2.4, label=<<B>find_orders</B><BR/><FONT POINT-SIZE="10">cum 93%  ·  self 71%  ·  2,000 calls</FONT>>];
+allo [shape=box, style="rounded,filled", fillcolor="#FDE9C8", color="#B45309", label=<all_orders<BR/><FONT POINT-SIZE="10">cum 22%  ·  2,000 calls</FONT>>];
+fmt [shape=box, style="rounded", label=<format_rows<BR/><FONT POINT-SIZE="10">cum 3%</FONT>>];
+test [shape=box, style="rounded", color="#6D28D9", label="test_report"];
+bench -> build [color="#B91C1C", penwidth=3]; build -> find [color="#B91C1C", penwidth=3, label="  per user  "];
+find -> allo [color="#B91C1C", penwidth=3, label="  full scan each call  "]; build -> fmt; test -> build [style=dotted, color="#6D28D9"];
+q [shape=plaintext, label=<<TABLE BORDER="1" CELLBORDER="0" CELLSPACING="0" CELLPADDING="5" COLOR="#1F2A37" BGCOLOR="white"><TR><TD COLSPAN="2" BGCOLOR="#F3F4F6" ALIGN="LEFT"><B>Question (cost_property)</B></TD></TR><TR><TD ALIGN="LEFT"><FONT COLOR="#6B7280">entity</FONT></TD><TD ALIGN="LEFT"><FONT FACE="Courier New">find_orders</FONT></TD></TR><TR><TD ALIGN="LEFT"><FONT COLOR="#6B7280">ask</FONT></TD><TD ALIGN="LEFT"><FONT FACE="Courier New">what grows with input size?</FONT></TD></TR><TR><TD ALIGN="LEFT"><FONT COLOR="#6B7280">must keep</FONT></TD><TD ALIGN="LEFT"><FONT FACE="Courier New">result order, duplicates</FONT></TD></TR></TABLE>>];
+find -> q [style=dashed, arrowhead=none, color="#9CA3AF"];
+}
