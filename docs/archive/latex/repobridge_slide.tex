@@ -1,0 +1,150 @@
+% RepoBridge: single-slide architecture diagram (16:9, 33.867 x 19.05 cm,
+% the same size as a widescreen PowerPoint / Keynote / Google Slides page).
+\documentclass[12pt,border=0pt]{standalone}
+
+\usepackage[T1]{fontenc}
+\usepackage{lmodern}
+\usepackage{tikz}
+\usetikzlibrary{arrows.meta, calc, backgrounds}
+
+\definecolor{cCore}{HTML}{2F4B66}
+\definecolor{cHub}{HTML}{1F7A6B}
+\definecolor{cIO}{HTML}{5F5F5F}
+\definecolor{cRQa}{HTML}{2E6FBA}
+\definecolor{cRQb}{HTML}{C8641E}
+\definecolor{cRQc}{HTML}{7B4FA0}
+\definecolor{cNlip}{HTML}{2E8B57}
+\definecolor{cFeed}{HTML}{B03A2E}
+
+\newcommand{\chip}[1]{\fcolorbox{cHub}{cHub!10}{\ttfamily\footnotesize #1}}
+
+\begin{document}
+\begin{tikzpicture}[
+  font=\sffamily,
+  >={Stealth[length=3.2mm]},
+  arr/.style={->, very thick, draw=black!55},
+  box/.style={draw=#1, very thick, fill=white, rounded corners=4pt, align=center, inner sep=0.2cm},
+  cell/.style={box=#1, fill=#1!6, minimum height=3cm},
+  colhead/.style={font=\sffamily\large\bfseries, text=black!70, align=center},
+  ttl/.style={font=\sffamily\large\bfseries, text=#1},
+]
+
+% Slide canvas
+\useasboundingbox (0,0) rectangle (33.867,19.05);
+\fill[white] (0,0) rectangle (33.867,19.05);
+
+% Title
+\node[font=\sffamily\Huge\bfseries, text=cCore] at (16.93,17.85) {RepoBridge};
+\node[font=\sffamily\Large, text=black!70] at (16.93,16.75)
+  {Collaborative context construction for repository-scale QA};
+
+% Column centres and lane centres (y)
+\def\xIn{2.75}  \def\xCore{7.4} \def\xDisc{12.45} \def\xHub{17.4}
+\def\xSol{21.95} \def\xVer{26.5} \def\xOut{31.05}
+\def\yA{13.2}   \def\yB{9.6}    \def\yC{6.0}
+
+% Column headers
+\node[colhead] at (\xIn,15.55)   {Inputs};
+\node[colhead] at (\xCore,15.55) {Shared core};
+\node[colhead] at (\xDisc,15.55) {3\enspace Context discovery};
+\node[colhead] at (\xHub,15.55)  {4\enspace Evidence graph};
+\node[colhead] at (\xSol,15.55)  {5\enspace Solution agents};
+\node[colhead] at (\xVer,15.55)  {6\enspace Verification};
+\node[colhead] at (\xOut,15.55)  {Outputs};
+
+% Lane stripes behind the task-specific columns
+\begin{scope}[on background layer]
+  \fill[cRQa!7, rounded corners=6pt] (10.05,\yA-1.7) rectangle (28.65,\yA+1.7);
+  \fill[cRQb!7, rounded corners=6pt] (10.05,\yB-1.7) rectangle (28.65,\yB+1.7);
+  \fill[cRQc!7, rounded corners=6pt] (10.05,\yC-1.7) rectangle (28.65,\yC+1.7);
+\end{scope}
+
+% Inputs
+\node[box=cIO, text width=3.0cm, minimum height=4.7cm] (repo) at (\xIn,12.35)
+  {{\large\bfseries Large repository}\\[6pt]
+   tests $\cdot$ build\\ runtime\\ environment};
+\node[box=cIO, text width=3.0cm, minimum height=4.1cm] (issue) at (\xIn,6.55)
+  {{\large\bfseries Task}\\[6pt]
+   issue\\ workload\\ concurrency bug};
+
+% Shared core
+\node[box=cCore, fill=cCore!6, text width=3.6cm, minimum height=4.7cm] (rep) at (\xCore,12.35)
+  {{\large\bfseries\color{cCore} 1\enspace Repository\\ representation}\\[6pt]
+   AST, symbols\\ call graph\\ data flow\\ tests, history\\ runtime metadata};
+\node[box=cCore, fill=cCore!6, text width=3.6cm, minimum height=4.1cm] (coord) at (\xCore,6.55)
+  {{\large\bfseries\color{cCore} 2\enspace Coordinator}\\[6pt]
+   classifies the task\\ and breaks it into\\ bounded discovery\\ questions};
+
+% Context discovery agents (one per lane)
+\node[cell=cRQa, text width=3.8cm] (d1) at (\xDisc,\yA)
+  {{\large\bfseries\color{cRQa} Debugging}\\[5pt] traces $\cdot$ slices\\ upstream causes};
+\node[cell=cRQb, text width=3.8cm] (d2) at (\xDisc,\yB)
+  {{\large\bfseries\color{cRQb} Optimization}\\[5pt] profiles $\cdot$ hot paths\\ repeated work};
+\node[cell=cRQc, text width=3.8cm] (d3) at (\xDisc,\yC)
+  {{\large\bfseries\color{cRQc} Concurrency}\\[5pt] shared state $\cdot$ locks\\ schedules};
+
+% Shared evidence graph (hub spanning all lanes)
+\node[box=cHub, fill=cHub!8, text width=3.4cm, minimum height=10.6cm, line width=1.6pt] (hub) at (\xHub,9.6)
+  {{\large\bfseries\color{cHub} Shared\\ evidence graph}\\[14pt]
+   findings\\[4pt] hypotheses\\[4pt] evidence IDs\\[4pt] investigation\\ memory\\[10pt]
+   {\bfseries context fusion}\\ relevance filtering\\ token budget\\[12pt]
+   \chip{TRACE-18}\ \chip{FUNC-81}\\[3pt]
+   \chip{PROFILE-4}};
+
+% Solution agents
+\node[cell=cRQa, text width=3.0cm] (s1) at (\xSol,\yA)
+  {{\large\bfseries\color{cRQa} Debug /\\ repair}\\[5pt] root cause\\ patch};
+\node[cell=cRQb, text width=3.0cm] (s2) at (\xSol,\yB)
+  {{\large\bfseries\color{cRQb} Optimize}\\[5pt] algorithmic\\ implementation};
+\node[cell=cRQc, text width=3.0cm] (s3) at (\xSol,\yC)
+  {{\large\bfseries\color{cRQc} Concurrency\\ repair}\\[5pt] race, ordering\\ deadlock};
+
+% Verification
+\node[cell=cRQa, text width=3.4cm] (v1) at (\xVer,\yA)
+  {tests\\ reproduction\\ regression};
+\node[cell=cRQb, text width=3.4cm] (v2) at (\xVer,\yB)
+  {benchmarks\\ re-profiling\\ correctness tests};
+\node[cell=cRQc, text width=3.4cm] (v3) at (\xVer,\yC)
+  {controlled\\ scheduling\\ race checks};
+
+% Outputs
+\node[box=cIO, text width=3.0cm, minimum height=10.2cm] (out) at (\xOut,9.6)
+  {{\large\bfseries Verified\\ result}\\[14pt]
+   patch or\\ optimization\\[8pt] root cause /\\ diagnosis\\[8pt] supporting\\ evidence\\[8pt] validation\\ results};
+
+% ---------------------------------------------------------------- arrows
+\draw[arr] (repo.east) -- (rep.west);
+\draw[arr] (issue.east) -- (coord.west);
+\draw[arr] (rep.south) -- node[right, font=\sffamily\small, text=black!60] {anchors} (coord.north);
+
+% coordinator fans out bounded questions
+\draw[very thick, draw=black!55] (coord.east) -- (9.75,6.55);
+\draw[arr] (9.75,6.55) |- (d1.west);
+\draw[arr] (9.75,6.55) |- (d2.west);
+\draw[arr] (9.75,6.55) |- (d3.west);
+
+% findings travel as structured NLIP messages
+\foreach \d in {d1,d2,d3}
+  \draw[arr, draw=cNlip] (\d.east) -- (\d.east -| hub.west);
+\node[font=\sffamily\small\bfseries, text=cNlip, fill=white, inner sep=1pt, rounded corners=2pt]
+  at ($(d1.east)!0.5!(d1.east -| hub.west)+(0,0.4)$) {NLIP};
+
+% fused, budgeted context to solution agents
+\foreach \s in {s1,s2,s3}
+  \draw[arr] (hub.east |- \s.west) -- (\s.west);
+\foreach \s/\v in {s1/v1, s2/v2, s3/v3}
+  \draw[arr] (\s.east) -- (\v.west);
+\foreach \v in {v1,v2,v3}
+  \draw[arr] (\v.east) -- (\v.east -| out.west);
+
+% feedback loop
+\draw[->, very thick, dashed, draw=cFeed] (v3.south) -- (\xVer,3.3) -| (hub.south);
+\node[font=\sffamily\small, text=cFeed, fill=white, inner sep=2pt] at (21.95,3.3)
+  {feedback: results, failed hypotheses, lessons};
+
+% takeaway
+\node[font=\sffamily\large\itshape, text=black!70] at (16.93,1.55)
+  {Agents answer bounded questions and exchange evidence IDs over NLIP; large artifacts stay in the shared graph.};
+
+\end{tikzpicture}
+\end{document}

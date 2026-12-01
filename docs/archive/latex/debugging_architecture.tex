@@ -1,0 +1,646 @@
+\documentclass[11pt]{article}
+
+\usepackage[T1]{fontenc}
+\usepackage{lmodern}
+\usepackage[margin=1in]{geometry}
+\usepackage{microtype}
+\usepackage{amsmath}
+\usepackage{booktabs}
+\usepackage{tabularx}
+\usepackage{array}
+\usepackage{enumitem}
+\usepackage{xcolor}
+\usepackage{listings}
+\usepackage{caption}
+\usepackage{algorithm}
+\usepackage{algpseudocode}
+\usepackage{tikz}
+\usetikzlibrary{positioning, arrows.meta, fit, backgrounds, calc}
+\usepackage[hidelinks]{hyperref}
+
+\newcolumntype{Y}{>{\raggedright\arraybackslash}X}
+\setlist{itemsep=2pt, topsep=4pt}
+
+\definecolor{offline}{HTML}{E8EEF7}
+\definecolor{retrieval}{HTML}{E6F2EA}
+\definecolor{store}{HTML}{F6EEDD}
+\definecolor{agents}{HTML}{F1E8F5}
+\definecolor{coord}{HTML}{FFF6CC}
+\definecolor{gate}{HTML}{FBE3E3}
+
+\lstdefinelanguage{json}{
+  morestring=[b]",
+  stringstyle=\color{teal!70!black}
+}
+\lstset{
+  basicstyle=\ttfamily\footnotesize,
+  columns=fullflexible,
+  keepspaces=true,
+  showstringspaces=false,
+  breaklines=true,
+  frame=single,
+  rulecolor=\color{gray!50},
+  xleftmargin=4pt, xrightmargin=4pt,
+  aboveskip=6pt, belowskip=6pt
+}
+
+% Marks for provenance of statements
+\newcommand{\paper}{\textsc{[paper]}}
+\newcommand{\ours}{\textsc{[ours]}}
+
+\title{Context-Managed Sub-agent Architecture\\for Repository-Scale Debugging}
+\author{Eklavya Tyagi \and Sunwoo Baek \and Vishal Kaushik\\[2pt]
+\small University of Illinois Urbana-Champaign}
+\date{October 28, 2026 --- design draft}
+
+\begin{document}
+\maketitle
+
+\begin{abstract}
+Repository-scale debugging agents fail less from a lack of reasoning ability than from how they assemble context: what each LLM call is given, what it leaves behind, and how results from different calls are combined. We analyse RepoAudit~\cite{repoaudit}, a demand-driven repository auditing agent, and identify seven context-management causes behind its reported failure modes and its bounded exploration depth. We then propose an architecture in which deterministic retrieval narrows each problem \emph{before} any LLM sub-agent is spawned. Each short-lived sub-agent receives exactly one atomic question and a budgeted evidence bundle, and returns a schema-checked, citation-grounded fact. Facts, function summaries, path conditions, traces and hypotheses live in a shared, revision-scoped evidence store, which replaces both raw-code prompts and natural-language hand-offs. Agents exchange work orders and fact references over NLIP~\cite{ecma430}; the protocol is treated as a communication layer and evaluated separately from the context-management contribution. All design claims here are hypotheses to be tested; we describe the experiments that would confirm or refute them.
+\end{abstract}
+
+\paragraph{Provenance.} Statements marked \paper{} come from the RepoAudit paper~\cite{repoaudit} or the NLIP standard~\cite{ecma430}. Statements marked \ours{} are our interpretation or design and still require evaluation.
+
+%=====================================================================
+\section{Introduction and contribution structure}
+%=====================================================================
+
+RepoAudit already decomposes auditing into one-function steps backed by a memory, so ``add decomposition and memory'' is not a new idea. Its limits lie in \emph{what each step is given, what each step leaves behind, and how steps are composed}:
+\begin{itemize}
+  \item The LLM performs retrieval inside the reasoning prompt.
+  \item Memory stores path-specific results rather than reusable summaries.
+  \item Cross-function context accumulates as concatenated text.
+  \item A single trajectory serializes work that is actually independent.
+\end{itemize}
+We propose to move retrieval out of the LLM, to turn memory into revision-scoped \emph{summaries with conditions}, and to spawn short-lived sub-agents only after deterministic narrowing. Each sub-agent answers exactly one question and returns facts, never raw code or reasoning transcripts.
+
+\begin{table}[h]
+\centering\small
+\caption{Contribution structure.}
+\label{tab:contrib}
+\begin{tabularx}{\textwidth}{@{}>{\raggedright\arraybackslash}p{3.6cm}Y@{}}
+\toprule
+\textbf{Part} & \textbf{Contribution} \\
+\midrule
+1. Context-management architecture (main) & Find $\rightarrow$ narrow $\rightarrow$ spawn retrieval; parametric function summaries; structured path conditions; a shared, deduplicated frontier; a revision-scoped evidence store (\S\S\ref{sec:principles}--\ref{sec:evidence}). \\
+2. Debugging application & The architecture instantiated for bug localization, reproduction, diagnosis, repair and vulnerability detection (\S\ref{sec:example}, \S\ref{sec:exp}). The same core later serves optimization and concurrency (\S\ref{sec:beyond}). \\
+3. Communication layer & NLIP as inter-agent transport, measured only on whether it changes anything relative to a plain transport carrying identical payloads (\S\ref{sec:nlip}). \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\noindent\textbf{Rule} \ours{}: Part~1 results must hold with a plain transport. Passing evidence \emph{by reference} rather than \emph{by summary} is a context-management decision and is tested in Part~1. Part~3 asks only whether carrying those same messages over NLIP changes anything.
+
+%=====================================================================
+\section{Where RepoAudit's context management breaks}
+\label{sec:repoaudit}
+%=====================================================================
+
+\paragraph{System recap \paper{}.} RepoAudit has three components (\S3). An \emph{initiator} finds source values such as null literals with tree-sitter patterns. An \emph{explorer} walks the repository on demand, prompting the LLM one function at a time and storing results in an agent memory. A \emph{validator} applies a parsing-based control-flow order check and an LLM-based check of inter-procedural path feasibility. Exploration is bounded to a calling context of $K=4$ functions (\S4).
+
+\paragraph{Cost profile \paper{}.} Per project, RepoAudit averages about 100.67 prompting rounds, 614{,}626 input tokens and 46{,}153 output tokens, about 0.44\,h and \$2.54 (\S4.2, Table~2). Without the memory cache, prompts rise about $3.55\times$ and cost about $3.48\times$ (App.~C, Table~7).
+
+\paragraph{Reading \ours{}.} Input outweighs output roughly 13:1, at about 6.1K input tokens per round. Most tokens are spent on context, not on reasoning output, so better selection of that context is the main lever.
+
+\begin{table}[p]
+\centering\footnotesize
+\caption{Context-management causes in RepoAudit. Evidence column \paper{} with section references to~\cite{repoaudit}; consequence column \ours{}.}
+\label{tab:causes}
+\begin{tabularx}{\textwidth}{@{}l >{\raggedright\arraybackslash}p{2.5cm} Y Y@{}}
+\toprule
+\# & \textbf{Cause} & \textbf{What the paper shows} & \textbf{Consequence} \\
+\midrule
+C1 & Retrieval happens inside the reasoning prompt &
+The unit is a whole function. ``Abstraction'' (selecting relevant statements) is a step hint \emph{inside} the analysis prompt, not a separate pass (\S3.2.1, Fig.~4). Removing abstraction raises false positives (App.~C, Table~6). &
+The model must find the relevant lines and reason about them in the same call. Retrieval errors become reasoning errors, especially under complex control flow. \\
+\addlinespace
+C2 & Memory is a cache, not a summary &
+Memory maps \texttt{(function, value)} to a set of \texttt{(path, facts)} pairs (\S3.2.1) and is reused only when the same pair recurs (\S3.2.2). &
+A result for value $p$ does not transfer to value $q$ in the same function. No record of general behaviour (``returns \texttt{NULL} when \texttt{len == 0}''). Each new source, bug type, task or revision re-analyses the function. \\
+\addlinespace
+C3 & Path conditions are not first-class &
+Stored items are paths and facts. The validator receives the \emph{concatenated} inter-procedural path and asks the LLM for contradictions (\S3.3). Reports are concatenated fact chains (\S3.2.3). &
+Validation context grows with chain length. This is a plausible practical reason for $K=4$ (an inference; the paper attributes $K$ to prior auditing work). The paper notes the bound misses longer chains (\S4.3). \\
+\addlinespace
+C4 & One serialized trajectory per source &
+Each source starts its own scan (\S3.1). Overhead is ``highly sensitive to the number of sources'' (\S4.3). &
+Independent frontier items wait in sequence. Overlapping scans share work only when \texttt{(function, value)} keys match exactly. \\
+\addlinespace
+C5 & Missing context channels &
+Hallucination is the main failure cause (\S2.2, \S4.3): an overlooked error-handling path (FN, App.~A); unknown YANG schema constraints (FP, App.~F). Future work asks for ``compilation-free analysis of branches and loops'' (\S4.3). &
+Prompts lack explicit control-flow structure, project invariants and domain constraints. The model must infer them, or it fails. \\
+\addlinespace
+C6 & Validation shares the explorer's evidence type &
+Order checking is parsing-based, but feasibility is an LLM judgement over the same text (\S3.3). No execution is performed. &
+A plausible but wrong chain can pass if the model repeats its mistake. No independent observation breaks the tie. \\
+\addlinespace
+C7 & Memory scope ends with the run &
+Memory serves one audit run of one pipeline. &
+Nothing carries across bug types, tasks, revisions or cooperating agents. \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\noindent\textbf{Summary} \ours{}: RepoAudit decomposes \emph{work} well but not \emph{context}. Every step still carries raw code, and every composition step carries all earlier steps (Table~\ref{tab:causes}).
+
+%=====================================================================
+\section{Design principles}
+\label{sec:principles}
+%=====================================================================
+
+\begin{enumerate}[label=\textbf{P\arabic*.}, leftmargin=*]
+  \item \textbf{Deterministic retrieval, LLM reasoning.} Graphs, slicers, escape analysis, CFG extraction, trace collection and ranking run as tools. The LLM never receives a whole function when a value-specific slice exists.
+  \item \textbf{Find, then narrow, then spawn.} A sub-agent is created only after retrieval has reduced the question to one entity, one slot (parameter, return, field or global), one property and one bundle within the token budget. If the question can be settled without an LLM, no sub-agent is spawned.
+  \item \textbf{Facts flow; reasoning does not.} Sub-agents return schema-validated claims with citations. Their reasoning, explorations and drafts are discarded. Later agents see only validated facts, so one agent's hallucination cannot silently become another agent's context.
+  \item \textbf{References, not content.} Messages carry evidence identifiers. The runtime dereferences them into a budgeted bundle only when an agent needs them. This holds whatever the transport is.
+  \item \textbf{Revision scope and status.} Each record carries its revision, the source spans it depends on, its assumptions and a status (Figure~\ref{fig:status}). A patch or a refutation invalidates dependants.
+\end{enumerate}
+
+\begin{figure}[h]
+\centering
+\begin{tikzpicture}[
+  node distance=0.55cm,
+  st/.style={draw, rounded corners=2pt, font=\footnotesize\ttfamily, inner sep=3pt, fill=store},
+  arr/.style={-{Stealth[length=2mm]}}
+]
+\node[st] (p) {proposed};
+\node[st, right=of p] (c) {checked};
+\node[st, right=of c] (o) {observed};
+\node[st, right=of o] (r) {reproduced};
+\node[st, right=of r] (g) {regression-checked};
+\node[st, below=0.9cm of o, fill=gate] (x) {refuted};
+\draw[arr] (p) -- (c);
+\draw[arr] (c) -- (o);
+\draw[arr] (o) -- (r);
+\draw[arr] (r) -- (g);
+\foreach \n in {p,c,o,r} \draw[arr, dashed, gray] (\n.south) -- (x);
+\draw[arr, dotted] (g.north) to[bend right=12]
+  node[above, font=\scriptsize] {source span edited or dependency refuted: re-check} (p.north);
+\end{tikzpicture}
+\caption{Status lattice for every evidence record. \texttt{checked}: supported by static analysis; \texttt{observed}: seen in an execution; \texttt{reproduced}: triggered on demand by a constructed input or test.}
+\label{fig:status}
+\end{figure}
+
+%=====================================================================
+\section{Architecture}
+\label{sec:arch}
+%=====================================================================
+
+\begin{figure}[t]
+\centering
+\resizebox{\textwidth}{!}{%
+\begin{tikzpicture}[
+  box/.style={draw, rounded corners=2pt, align=center, font=\small, minimum height=0.8cm, inner sep=3pt},
+  ret/.style={box, fill=retrieval, minimum width=3.6cm, text width=3.4cm},
+  sto/.style={box, fill=store, minimum width=3.6cm, text width=3.4cm},
+  off/.style={box, fill=offline, minimum width=3.4cm, text width=3.2cm},
+  ag/.style={box, fill=agents, minimum width=2.2cm, text width=2.0cm, font=\footnotesize},
+  grp/.style={draw, gray, dashed, rounded corners=4pt, inner sep=7pt},
+  arr/.style={-{Stealth[length=2.2mm]}, thick},
+  lab/.style={font=\scriptsize, fill=white, inner sep=1.5pt}
+]
+% Offline repository state
+\node[off] (o1) at (-4.2,9.0) {Structural graph\\calls, def-use, CFG};
+\node[off] (o2) at (0,9.0) {Semantic concerns};
+\node[off] (o3) at (4.2,9.0) {History\\commits, issues};
+\begin{scope}[on background layer]
+\node[grp, fit=(o1)(o2)(o3), label={[font=\small\bfseries]above:{Offline: persistent repository state (revision-scoped)}}] (OFF) {};
+\end{scope}
+
+% Retrieval services
+\node[ret] (r1) at (-5.6,6.4) {Symptom locator};
+\node[ret] (r2) at (-5.6,5.2) {Slicer\\value-specific};
+\node[ret] (r3) at (-5.6,4.0) {Frontier expander\\escape points};
+\node[ret] (r4) at (-5.6,2.8) {Execution\\tests, probes, traces};
+\node[ret] (r5) at (-5.6,1.6) {Context builder\\budgeted bundles};
+\begin{scope}[on background layer]
+\node[grp, fit=(r1)(r5), label={[font=\small\bfseries]left:\rotatebox{90}{Retrieval services (MCP tools)}}] (RET) {};
+\end{scope}
+
+% Evidence store
+\node[sto] (s1) at (5.6,6.4) {Facts};
+\node[sto] (s2) at (5.6,5.2) {Function summaries};
+\node[sto] (s3) at (5.6,4.0) {Path condition sets};
+\node[sto] (s4) at (5.6,2.8) {Hypothesis graph};
+\node[sto] (s5) at (5.6,1.6) {Traces, lessons,\\failed patches};
+\begin{scope}[on background layer]
+\node[grp, fit=(s1)(s5), label={[font=\small\bfseries]right:\rotatebox{-90}{Shared evidence store (versioned)}}] (ST) {};
+\end{scope}
+
+% Coordinator and gate
+\node[box, fill=coord, minimum width=3.8cm, text width=3.6cm] (co) at (0,4.4)
+  {\textbf{Coordinator}\\frontier and\\hypothesis view\\re-rendered each turn};
+\node[box, fill=gate, minimum width=3.0cm, text width=2.8cm, font=\footnotesize] (gt) at (0.4,2.1)
+  {\textbf{Acceptance gate}\\schema, citations,\\CFG order, assumptions};
+
+% Sub-agents
+\node[ag] (a1) at (-6,-0.4) {Function\\analyst};
+\node[ag] (a2) at (-3.6,-0.4) {Path\\validator};
+\node[ag] (a3) at (-1.2,-0.4) {Probe\\designer};
+\node[ag] (a4) at (1.2,-0.4) {Diagnosis};
+\node[ag] (a5) at (3.6,-0.4) {Repair};
+\node[ag] (a6) at (6,-0.4) {Skeptic /\\verifier};
+\begin{scope}[on background layer]
+\node[grp, fit=(a1)(a6), label={[font=\small\bfseries]below:{Ephemeral sub-agents: one atomic question each, fresh context, discarded after gating}}] (SA) {};
+\end{scope}
+
+% Arrows
+\draw[arr] (OFF.south -| RET.north) -- (RET.north);
+\draw[arr, dashed] ($(RET.north east)+(0,-0.35)$) -- node[lab, above] {anchors, slices, traces} ($(ST.north west)+(0,-0.35)$);
+\draw[arr] (ST.west |- co.east) -- node[lab, above] {rendered view} (co.east);
+\coordinate (wo) at ($(co.south west)+(0.35,0)$);
+\draw[arr] (wo) -- node[lab, left, pos=0.45] {work orders} (wo |- SA.north);
+\draw[arr] (r5.south |- RET.south) -- node[lab, left] {bundles} (r5.south |- SA.north);
+\draw[arr] (gt.south |- SA.north) -- node[lab, right] {results + citations} (gt.south);
+\draw[arr] (gt.east) -- node[lab, above, align=center] {accepted\\facts} (gt.east -| ST.west);
+\end{tikzpicture}%
+}
+\caption{Architecture. Deterministic services narrow each question before the coordinator spawns a sub-agent. Sub-agents receive budgeted bundles built from the store and retrieval services, and return facts that enter the store only after the acceptance gate. MCP connects agents to tools; NLIP (\S\ref{sec:nlip}) connects agents to agents.}
+\label{fig:arch}
+\end{figure}
+
+Figure~\ref{fig:arch} shows the components. They differ in lifetime:
+\begin{itemize}
+  \item \textbf{Long-lived:} the offline repository state, the retrieval services and the evidence store. The offline state combines a structural graph with def-use edges and slicing (after ARISE~\cite{arise}), conceptual concerns (after RepoLens~\cite{repolens}) and commit and issue history (after Repository Memory~\cite{repomemory}).
+  \item \textbf{Turn-by-turn:} the coordinator. Its prompt is \emph{re-rendered each turn from the store}: the top frontier items, open hypotheses and remaining budget. It does not accumulate chat history, so its context does not grow with investigation length.
+  \item \textbf{Short-lived:} sub-agents. Each is created for one work order and discarded once its result has been gated.
+\end{itemize}
+
+%=====================================================================
+\section{The find--narrow--spawn loop}
+\label{sec:loop}
+%=====================================================================
+
+Algorithm~\ref{alg:loop} gives the control loop. RepoAudit's demand-driven expansion is preserved, but it moves from one private trajectory into a shared, deduplicated frontier that several sub-agents work on in parallel. A sub-agent never explores on its own: if it needs a callee's behaviour, it returns a \texttt{needs} entry, which the coordinator deduplicates against the store and all pending work orders.
+
+\begin{algorithm}[t]
+\caption{Find $\rightarrow$ narrow $\rightarrow$ spawn (coordinator loop)}
+\label{alg:loop}
+\begin{algorithmic}[1]
+\Require issue or failing test $I$, revision $r$, total budget $B$, per-agent budget $b_{\max}$
+\State $A \gets \textsc{Locate}(I, r)$ \Comment{stack frames, failing assertion, issue entities}
+\State $\mathcal{F} \gets \textsc{InitFrontier}(\textsc{BackwardSlice}(A))$
+\While{$\mathcal{F} \neq \emptyset$ \textbf{and} budget $B$ remains \textbf{and} no hypothesis is resolved}
+  \State $q \gets \textsc{PopByPriority}(\mathcal{F})$ \Comment{$q = (\text{entity}@r,\ \text{slot},\ \text{property})$}
+  \If{a summary for $q$ is valid at $r$}
+    \State \textsc{Compose}$(q)$; \textbf{continue} \Comment{reuse, no spawn}
+  \EndIf
+  \If{static tools decide $q$}
+    \State record a \texttt{checked} fact; \textbf{continue} \Comment{no LLM needed}
+  \EndIf
+  \State $S \gets \textsc{Slice}(q)$
+  \If{$\textsc{Tokens}(S) > b_{\max}$}
+    \State $\mathcal{F} \gets \mathcal{F} \cup \textsc{Split}(q, S)$; \textbf{continue} \Comment{split by branch region or callee; never truncate}
+  \EndIf
+  \State $\beta \gets \textsc{BuildBundle}(q, S, b_{\max})$
+  \State $\rho \gets \textsc{Spawn}(\text{analyst}, q, \beta)$ \Comment{fresh context, discarded afterwards}
+  \If{$\textsc{Gate}(\rho, \beta)$}
+    \State store $\rho.\text{fact}$; $\ \mathcal{F} \gets \mathcal{F} \cup \textsc{Dedup}(\rho.\text{needs})$
+  \Else
+    \State log an unsupported claim
+  \EndIf
+  \If{a source-to-symptom chain is complete in the fact graph}
+    \State spawn path validator on its \emph{condition set}; then probe designer and execution
+  \EndIf
+\EndWhile
+\end{algorithmic}
+\end{algorithm}
+
+\begin{table}[h]
+\centering\small
+\caption{Spawn policy.}
+\label{tab:spawn}
+\begin{tabularx}{\textwidth}{@{}YY@{}}
+\toprule
+\textbf{Situation} & \textbf{Action} \\
+\midrule
+A valid summary for \texttt{(entity@rev, slot, property)} exists & Reuse it; do not spawn \\
+Static tools settle the question (non-nullable type, no escape) & Record a \texttt{checked} fact; do not spawn \\
+Slice fits the budget and asks one property & Spawn one function analyst \\
+Slice exceeds the budget & Split by branch region or callee, then spawn per piece; never truncate \\
+Several properties of the same slice & Batch into one work order to amortize the fixed prompt cost \\
+Complete source-to-symptom chain in the fact graph & Spawn a path validator over the condition set \\
+Feasible but unobserved chain & Spawn a probe designer, then run execution \\
+Hypothesis refuted & Cancel its outstanding work orders; record a lesson \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\paragraph{Why depth stops being bounded by context \ours{}.} At each step a sub-agent sees the caller's slice plus the callees' \emph{summaries}, not their code. The path validator sees a list of conditions, not a concatenated path. Per-step context therefore stays roughly constant as chains grow, and depth becomes limited by budget rather than by prompt size. This is a hypothesis; experiment A3 (\S\ref{sec:exp}) tests it.
+
+%=====================================================================
+\section{Worked example}
+\label{sec:example}
+%=====================================================================
+
+An application crashes when an empty configuration file is loaded.
+\begin{enumerate}
+  \item Execution reproduces the crash. The locator anchors \texttt{serializer.py:181}, where \texttt{obj} is \texttt{None}.
+  \item The slicer runs backwards from \texttt{obj}. The frontier expander finds that \texttt{obj} enters through the return value of \texttt{transform\_config}.
+  \item The store has no summary for \texttt{transform\_config.return may\_be\_None}. The slice is 40 lines, so the coordinator spawns \emph{one} analyst with a 3K-token bundle: the slice, its CFG with early exits marked, and the summary for the callee \texttt{\_merge\_defaults} if one exists.
+  \item The analyst claims \texttt{may\_be\_None when cfg == \{\}}, citing the branch spans, and adds the need \texttt{parse\_config.return may\_be\_empty\_dict}.
+  \item That need becomes a new work order. Its answer completes the chain from \texttt{parse\_config} through \texttt{transform\_config} to the serializer.
+  \item The path validator checks the three conditions. The probe designer writes an empty-file input. Execution observes \texttt{None} at line~118, and the chain becomes \texttt{reproduced}.
+  \item Diagnosis receives three fact references and one trace reference, not three files. The verifier rejects a patch that only adds a \texttt{None} check in the serializer, because the reproduced root cause is upstream. A lesson records the rejection, following TraceCoder~\cite{tracecoder}.
+\end{enumerate}
+
+%=====================================================================
+\section{Evidence objects}
+\label{sec:evidence}
+%=====================================================================
+
+\begin{table}[h]
+\centering\small
+\caption{Records in the shared evidence store.}
+\label{tab:records}
+\begin{tabularx}{\textwidth}{@{}>{\raggedright\arraybackslash}p{2.6cm}YY@{}}
+\toprule
+\textbf{Record} & \textbf{Key fields} & \textbf{Origin} \\
+\midrule
+Slice & anchor, direction, spans, CFG fragment with early exits marked, unresolved calls & ARISE~\cite{arise}; answers RepoAudit's request for branch and loop analysis (C1, C5) \\
+Fact & entity@rev, slot, property, condition, citations (span IDs), status, assumptions (fact IDs) & RepoAudit facts, made condition-explicit (C3) \\
+Summary & entity@rev, slot $\rightarrow$ property under conditions; parametric; source fingerprint & Generalizes RepoAudit memory (C2) \\
+Path condition set & ordered fact IDs; conditions as structured predicates & Replaces concatenated paths (C3) \\
+Trace & test or input, environment, observed values at spans & PracRepair~\cite{pracrepair}, TraceCoder~\cite{tracecoder} (C6) \\
+Hypothesis & causal edge, supporting and contradicting evidence, status & GraphLocator~\cite{graphlocator} plus evidence status \\
+Lesson & rejected patch or refuted hypothesis, reason, applicability conditions & TraceCoder~\cite{tracecoder} (C7) \\
+Context bundle & work-order ID, ranked evidence IDs, token count, channels used & ARISE budgeted bundles; channel selection after VulTriage~\cite{vultriage} \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\paragraph{Invalidation.} Each record lists the spans and records it depends on. An edit to a span, or a refuted dependency, returns every dependant to \texttt{proposed} (Figure~\ref{fig:status}).
+
+\paragraph{Acceptance gate \ours{}.} A result enters the store only if it passes four cheap checks, which directly target RepoAudit's hallucination failure mode:
+\begin{enumerate}
+  \item \textbf{Schema:} the payload validates against the work order's answer schema.
+  \item \textbf{Citation grounding:} every cited ID was present in the bundle the agent received. A claim citing unseen code is rejected.
+  \item \textbf{CFG order:} RepoAudit's parsing-based order check, applied to the cited spans.
+  \item \textbf{Assumption closure:} every assumption is an accepted fact.
+\end{enumerate}
+A failing result is returned once with the reason, then dropped and logged as an unsupported claim.
+
+%=====================================================================
+\section{Mapping causes to mechanisms}
+\label{sec:mapping}
+%=====================================================================
+
+\begin{table}[h]
+\centering\small
+\caption{How each cause from Table~\ref{tab:causes} is addressed.}
+\label{tab:mapping}
+\begin{tabularx}{\textwidth}{@{}>{\raggedright\arraybackslash}p{3.3cm}YY@{}}
+\toprule
+\textbf{Cause} & \textbf{Mechanism} & \textbf{Borrowed from} \\
+\midrule
+C1 retrieval in prompt & Slicer plus CFG with early exits, delivered as a budgeted bundle & ARISE~\cite{arise}; RepoAudit \S4.3 future work \\
+C2 cache, not summary & Parametric, revision-scoped summaries keyed by \texttt{(entity, slot, property)} & RepoAudit memory, generalized \\
+C3 concatenated paths & Path condition sets referencing fact IDs; validator never sees code & RepoAudit validator, restructured \\
+C4 serialized trajectory & Shared, deduplicated frontier; parallel ephemeral sub-agents & TraceCoder~\cite{tracecoder} roles; GraphLocator~\cite{graphlocator} priority \\
+C5 missing channels & Channels chosen by the open uncertainty: CFG, invariants or schemas, history, traces & VulTriage~\cite{vultriage}, RepoLens~\cite{repolens}, Repository Memory~\cite{repomemory} \\
+C6 single evidence type & Probe design plus execution; a skeptic with no stake in the hypothesis & ProtocolGuard~\cite{protocolguard}, PracRepair~\cite{pracrepair} \\
+C7 run-scoped memory & Evidence store shared across agents, tasks and revisions, with invalidation & Repository Memory~\cite{repomemory}, plus our status lattice \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+%=====================================================================
+\section{Communication layer: NLIP}
+\label{sec:nlip}
+%=====================================================================
+
+NLIP carries the work orders and results defined above. The context-management benefits come from \emph{what} is exchanged (references, facts and needs); NLIP determines \emph{how} those messages travel.
+
+\paragraph{The standard \paper{}~\cite{ecma430}.} An NLIP message is a JSON first submessage with an optional \texttt{MessageType}, plus required \texttt{Format}, \texttt{Subformat} and \texttt{Content} fields, and an optional ordered \texttt{Submessages} array; field names are case-insensitive, and each submessage may carry a \texttt{Label} (\S5). Formats are \texttt{text}, \texttt{token}, \texttt{structured} (\texttt{json}, \texttt{uri}, \texttt{xml}, \texttt{html} or a programming language), \texttt{binary}, \texttt{location} and \texttt{generic} (\S5.3). \texttt{MessageType: "control"} is reserved for non-functional negotiation; any other value is a data message interpreted by the receiver (\S5.1.1). A received \texttt{token} submessage must be echoed back unchanged unless the receiver created it; the \texttt{conversation} and \texttt{authentication} prefixes are reserved, and other token subformats are application-defined (\S6.2). Large content may move out of band through a control exchange that returns a \texttt{structured/uri} endpoint (\S6.4).
+
+\begin{table}[h]
+\centering\small
+\caption{Use of NLIP elements \ours{}.}
+\label{tab:nlip}
+\begin{tabularx}{\textwidth}{@{}>{\raggedright\arraybackslash}p{5.0cm}Y@{}}
+\toprule
+\textbf{NLIP element} & \textbf{Use} \\
+\midrule
+\texttt{MessageType} & \texttt{work\_order}, \texttt{result}, \texttt{evidence\_request}, \texttt{evidence\_response}, \texttt{challenge}, \texttt{verdict}, \texttt{invalidate}, \texttt{cancel} \\
+\texttt{structured/json} first submessage & Typed payload: question, budget and answer schema; or claim, citations and needs \\
+\texttt{structured/uri} submessages & Evidence references such as \texttt{ev://repo@a1b2c3/slice/SL-81}, dereferenced by the runtime \\
+\texttt{token/conversation\_<agent>} & Investigation ID; the echo rule gives request/response correlation \\
+\texttt{token/workorder} & Work-order ID (application-defined token), echoed in the result \\
+\texttt{text/english}, label \texttt{intent} & At most one sentence of intent, for logs; never needed for correctness \\
+\texttt{Label} & Role of each submessage: \texttt{bundle}, \texttt{assumption}, \texttt{trace}, \texttt{intent} \\
+\texttt{control} & Capability queries, budget policy, out-of-band transfer of large traces \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\noindent\textbf{Work order} (coordinator $\rightarrow$ function analyst):
+\begin{lstlisting}[language=json]
+{
+  "messagetype": "work_order",
+  "format": "structured", "subformat": "json",
+  "content": {
+    "schema": "sleuth.work_order/v1",
+    "question": {
+      "kind": "slot_property",
+      "entity": "py:parser.config.transform_config@a1b2c3",
+      "slot": "return",
+      "property": "may_be_None"
+    },
+    "assumptions": ["FACT-77"],
+    "budget": { "input_tokens": 6000, "output_tokens": 600 },
+    "answer_schema": "sleuth.fact/v1"
+  },
+  "submessages": [
+    { "label": "bundle", "format": "structured", "subformat": "uri",
+      "content": "ev://repo@a1b2c3/bundle/CB-0142" },
+    { "label": "investigation", "format": "token",
+      "subformat": "conversation_coordinator", "content": "DEBUG-104" },
+    { "label": "order", "format": "token", "subformat": "workorder",
+      "content": "WO-0142" },
+    { "label": "intent", "format": "text", "subformat": "english",
+      "content": "Can transform_config return None for an empty parsed config?" }
+  ]
+}
+\end{lstlisting}
+
+\noindent\textbf{Result} (function analyst $\rightarrow$ acceptance gate $\rightarrow$ store):
+\begin{lstlisting}[language=json]
+{
+  "messagetype": "result",
+  "format": "structured", "subformat": "json",
+  "content": {
+    "schema": "sleuth.fact/v1",
+    "status": "answered",
+    "claim": {
+      "entity": "py:parser.config.transform_config@a1b2c3",
+      "slot": "return", "property": "may_be_None",
+      "condition": { "var": "cfg", "op": "==", "value": {} },
+      "cites": ["SPAN-114-121", "SL-81#n4"]
+    },
+    "confidence": "medium",
+    "needs": [
+      { "kind": "slot_property",
+        "entity": "py:parser.config.parse_config@a1b2c3",
+        "slot": "return", "property": "may_be_empty_dict" }
+    ]
+  },
+  "submessages": [
+    { "label": "investigation", "format": "token",
+      "subformat": "conversation_coordinator", "content": "DEBUG-104" },
+    { "label": "order", "format": "token", "subformat": "workorder",
+      "content": "WO-0142" }
+  ]
+}
+\end{lstlisting}
+
+%=====================================================================
+\section{Evaluation plan}
+\label{sec:exp}
+%=====================================================================
+
+Every comparison holds the model, temperature (0.0, as in RepoAudit \S4), tools and total token budget fixed.
+
+\subsection{Part 1: context management}
+
+Runs use RepoAudit's own benchmark and bug types (null-pointer dereference, memory leak, use-after-free), so differences are attributable. All runs use the same plain transport (in-process JSON calls), so NLIP plays no part in these results.
+
+\begin{table}[h]
+\centering\small
+\caption{Part 1 ablations. Each run adds one change to the previous configuration.}
+\label{tab:ablations}
+\begin{tabularx}{\textwidth}{@{}lYp{4.2cm}@{}}
+\toprule
+\textbf{Run} & \textbf{Adds} & \textbf{Isolates} \\
+\midrule
+A0 & RepoAudit as published & baseline \\
+A1 & Deterministic slice and CFG bundle in place of the whole function & C1 \\
+A2 & Parametric summaries in place of the \texttt{(function, value)} cache & C2 \\
+A3 & Structured condition sets; remove $K=4$, bound by budget & C3; depth hypothesis \\
+A4 & Parallel ephemeral sub-agents over a shared frontier, exchanging \emph{fact references} & C4 \\
+A4$'$ & Same agents and frontier, exchanging \emph{natural-language summaries} & references vs.\ summaries \\
+A5 & Execution-backed validation & C6 \\
+A6 & Cross-task and cross-revision store reuse & C7 \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\subsection{Part 2: debugging lane}
+
+Run the end-to-end lane (issue $\rightarrow$ localization $\rightarrow$ reproduction $\rightarrow$ diagnosis $\rightarrow$ patch $\rightarrow$ regression tests) on SWE-bench-style issues~\cite{swebench} against SWE-agent~\cite{sweagent} and OpenHands~\cite{openhands}. Add a \emph{context-off} ablation: the same agents given ordinary repository tools instead of find--narrow--spawn bundles. Results using supplied fault locations are reported separately from autonomous localization. A vulnerability lane uses VulnGym~\cite{vulngym}, whose annotated entry points, critical operations and traces allow scoring of the evidence chain, not only the final verdict.
+
+\subsection{Part 3: communication layer}
+
+Take the best Part~1 configuration and change \emph{only} the transport: plain in-process calls versus NLIP over HTTP or WebSocket, with identical payloads. Measure message size, latency and handling failures, and confirm that task outcomes match Part~1 within noise; a difference indicates a transport defect, not a benefit. Report what NLIP enables (agents in separate processes or hosts, different models per role, adding agents without changing others) as capabilities with their cost.
+
+\subsection{Measures}
+
+\begin{itemize}
+  \item True positives and precision, with independently confirmed findings; correct repairs for the debugging lane.
+  \item Input tokens per true positive, prompting rounds and wall-clock time.
+  \item Repeated analyses: the same \texttt{(entity, slot, property)} analysed more than once.
+  \item Mean and maximum tokens per sub-agent prompt.
+  \item Maximum confirmed chain depth, with results stratified by call-chain depth. A3 must show gains specifically on chains longer than four functions.
+  \item Citation-rejection rate, as a hallucination proxy.
+  \item Summary reuse rate and invalidations per edit.
+  \item Index construction and maintenance cost, amortized over a stated number of tasks.
+\end{itemize}
+
+%=====================================================================
+\section{Beyond debugging}
+\label{sec:beyond}
+%=====================================================================
+
+The coordinator, store, loop and gate are task-agnostic. Optimization and concurrency plug in their own anchors (profiler hotspots; race reports and shared-variable accesses), question kinds (cost properties; lock and ordering properties) and summary contents (cost contracts; synchronization contracts). A single function summary can hold value-flow, cost and synchronization facts under one revision fingerprint, so a change made for one task invalidates dependent facts for the others. How much of the core each new area reuses unchanged is itself a measure of whether the architecture generalizes.
+
+%=====================================================================
+\section{Risks and open questions}
+\label{sec:risks}
+%=====================================================================
+
+\begin{itemize}
+  \item \textbf{Wrong summaries propagate.} Summaries start as \texttt{proposed}; only \texttt{checked} or stronger summaries are reused across tasks; refutation invalidates dependants. Measure how often a reused summary is later refuted.
+  \item \textbf{Spawn overhead.} Each sub-agent pays a fixed system prompt. Mitigations: caching the shared prompt prefix, batching same-slice questions, and not spawning when a tool can decide. Granularity is a parameter to measure, not a fixed rule.
+  \item \textbf{Slicer imprecision.} Dynamic dispatch, aliasing and callbacks are weak spots, as ARISE~\cite{arise} and ProtocolGuard~\cite{protocolguard} report. Unresolved calls must appear in bundles as explicit unknowns.
+  \item \textbf{Coordinator bottleneck.} The rendered view must stay bounded: top-$N$ frontier items plus counts, with everything else kept in the store.
+  \item \textbf{References may not beat summaries.} A4 versus A4$'$ decides this. If references do not reduce tokens or repeated analysis at equal accuracy, the evidence-reference claim is dropped.
+  \item \textbf{NLIP may add only overhead.} That is an acceptable outcome: NLIP is then reported as the transport used, with its cost, not as a source of gains.
+  \item \textbf{Language coverage.} RepoAudit targets C/C++; our debugging lane targets Python. Slicers and CFG tools are per-language; the protocol and store are not.
+\end{itemize}
+
+%=====================================================================
+\begin{thebibliography}{99}
+\small
+
+\bibitem{repoaudit}
+J.~Guo, C.~Wang, X.~Xu, Z.~Su, and X.~Zhang.
+\newblock RepoAudit: An autonomous LLM-agent for repository-level code auditing.
+\newblock In \emph{Proc.\ ICML}, PMLR 267, 2025. arXiv:2501.18160.
+\newblock \url{https://arxiv.org/abs/2501.18160}
+
+\bibitem{ecma430}
+Ecma International.
+\newblock ECMA-430: Natural Language Interaction Protocol (NLIP), 1st edition, December 2025.
+\newblock \url{https://ecma-international.org/publications-and-standards/standards/ecma-430/}
+
+\bibitem{arise}
+ARISE: repository graph and slicing tools for issue localization and repair.
+\newblock arXiv:2605.03117v2, 2026.
+\newblock \url{https://arxiv.org/abs/2605.03117}
+
+\bibitem{pracrepair}
+PracRepair: execution-aware program repair.
+\newblock arXiv:2606.17612, 2026.
+\newblock \url{https://arxiv.org/abs/2606.17612}
+
+\bibitem{tracecoder}
+TraceCoder: A trace-driven multi-agent framework for automated debugging of LLM-generated code.
+\newblock arXiv:2602.06875, 2026.
+\newblock \url{https://arxiv.org/abs/2602.06875}
+
+\bibitem{graphlocator}
+GraphLocator: Graph-guided causal reasoning for issue localization.
+\newblock In \emph{Proc.\ FSE}, 2026. arXiv:2512.22469.
+\newblock \url{https://arxiv.org/abs/2512.22469}
+
+\bibitem{repomemory}
+Improving code localization with repository memory.
+\newblock In \emph{Proc.\ ICLR}, 2026.
+
+\bibitem{repolens}
+RepoLens: Extracting conceptual knowledge to locate software issues.
+\newblock arXiv:2509.21427, 2025.
+\newblock \url{https://arxiv.org/abs/2509.21427}
+
+\bibitem{protocolguard}
+X.~Song, L.~Pei, J.~Wu, Y.~Zeng, G.~He, C.~Zuo, X.~Liu, Q.~Zhao, and S.~Guo.
+\newblock ProtocolGuard: Detecting protocol non-compliance bugs via LLM-guided static analysis and dynamic verification.
+\newblock In \emph{Proc.\ NDSS}, 2026.
+
+\bibitem{vultriage}
+VulTriage: multi-path context for vulnerability detection.
+\newblock arXiv:2605.09461v2, 2026.
+\newblock \url{https://arxiv.org/abs/2605.09461}
+
+\bibitem{vulngym}
+VulnGym: repository-level vulnerability benchmark with annotated traces.
+\newblock arXiv:2608.02001, 2026.
+
+\bibitem{swebench}
+C.~E. Jimenez, J.~Yang, A.~Wettig, S.~Yao, K.~Pei, O.~Press, and K.~R. Narasimhan.
+\newblock SWE-bench: Can language models resolve real-world GitHub issues?
+\newblock In \emph{Proc.\ ICLR}, 2024.
+
+\bibitem{sweagent}
+J.~Yang, C.~E. Jimenez, A.~Wettig, K.~Lieret, S.~Yao, K.~Narasimhan, and O.~Press.
+\newblock SWE-agent: Agent-computer interfaces enable automated software engineering.
+\newblock arXiv:2405.15793, 2024.
+
+\bibitem{openhands}
+X.~Wang et~al.
+\newblock OpenHands: An open platform for AI software developers as generalist agents.
+\newblock arXiv:2407.16741, 2024.
+
+\end{thebibliography}
+
+\end{document}
