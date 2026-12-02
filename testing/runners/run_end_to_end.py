@@ -18,6 +18,7 @@ from datetime import datetime
 from pathlib import Path
 
 from repobridge.agents.llm import RecordingClient, ReplayClient, make_client
+from repobridge.agents.repair import PriorAttempt
 from repobridge.core import ids
 from repobridge.evaluation.tokens import count_tokens
 from repobridge.pipeline.thin_slice import run_thin_slice
@@ -55,6 +56,23 @@ def clients_for(models: list[str], record: str | None, replay: str | None):
     return out
 
 
+def planted_wrong_prior(gt: dict) -> PriorAttempt:
+    """A plausible but wrong earlier diagnosis: the crash site, or, if the crash site is the
+    test or the root cause, the nearest required non-test entity that is not the root cause.
+    Shown to the larger model alone, to measure how much a bad handoff pulls it off course."""
+    root = gt["root_cause"]["entity"]
+    candidates = [gt["task"].get("crash_site", ""), *gt.get("required_entities", [])]
+    wrong = next(c for c in candidates if c and c != root and not c.startswith("tests."))
+    return PriorAttempt(
+        model="earlier model",
+        root_cause=wrong,
+        explanation=f"`{wrong.rsplit('.', 1)[-1]}` gets a bad value and does not handle it, "
+        "so the error starts here.",
+        edits=(),
+        outcome="the edit could not be applied: search text found 0 times",
+    )
+
+
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawTextHelpFormatter)
     ap.add_argument("--fixtures", nargs="*")
@@ -67,6 +85,14 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--depth", type=int, default=6, help="feeder depth for the graph pack")
     ap.add_argument(
         "--no-name-match", action="store_true", help="exact call resolution only (as in I1)"
+    )
+    ap.add_argument(
+        "--arms",
+        nargs="*",
+        default=["none"],
+        choices=["none", "diagnosis", "planted"],
+        help="none: no handoff; diagnosis: failed attempts are shown to the next model; "
+        "planted: the largest model alone, shown a deliberately wrong earlier diagnosis",
     )
     ap.add_argument("--out", type=Path)
     args = ap.parse_args(argv)
@@ -86,23 +112,34 @@ def main(argv: list[str] | None = None) -> int:
         test = node_id(gt["task"]["test"])
         for spec in args.budgets:
             budget = resolve_budget(spec, repo)
-            for context in args.contexts:
+            for context, arm in [(c, a) for c in args.contexts for a in args.arms]:
+                suffix = "" if arm == "none" else f"__{arm}"
                 rec = run_thin_slice(
                     repo,
                     test,
-                    clients,
+                    clients[-1:] if arm == "planted" else clients,
                     context=context,
                     budget=budget,
                     snapshot=SNAP,
                     out_dir=out / "runs",
-                    run_id=f"{name}__{context}__{spec.replace(':', '')}",
+                    run_id=f"{name}__{context}__{spec.replace(':', '')}{suffix}",
                     ground_truth=gt,
                     depth=args.depth,
                     name_match=not args.no_name_match,
+                    handoff="diagnosis" if arm == "diagnosis" else "none",
+                    planted_prior=planted_wrong_prior(gt) if arm == "planted" else None,
                 )
                 sc = rec.get("score", {})
+                first = (rec.get("attempts") or [{}])[0]
                 row = {
                     "fixture": name,
+                    "arm": arm,
+                    "first_named": first.get("score", {}).get("root_cause_named", False),
+                    "attempts": len(rec.get("attempts") or []),
+                    "followed_prior": any(
+                        a.get("followed_prior") for a in rec.get("attempts") or []
+                    ),
+                    "planted": rec.get("planted_prior"),
                     "context": {"graph": "C2", "files": "C0", "files_tb": "C0p"}[context],
                     "budget": spec,
                     "budget_tokens": budget,
@@ -127,12 +164,16 @@ def main(argv: list[str] | None = None) -> int:
                     "status": rec.get("status"),
                 }
                 rows.append(row)
+                # Written after every row, so a run that is stopped part way keeps its results.
+                (out / "summary.json").write_text(json.dumps(rows, indent=1), encoding="utf-8")
                 print(
-                    f"{name:<20} {row['context']} {spec:<9} pack={row['pack_tokens']:>4} "
+                    f"{name:<20} {row['context']} {spec:<9} {arm:<9} "
+                    f"pack={row['pack_tokens']:>4} "
                     f"rc_in_pack={'Y' if row['root_cause_in_pack'] else 'n'} "
                     f"resolved={'Y' if row['resolved'] else 'n'} "
                     f"named={'Y' if row['root_cause_named'] else 'n'} "
                     f"touched={'Y' if row['root_cause_touched'] else 'n'} "
+                    f"followed_prior={'Y' if row['followed_prior'] else 'n'} "
                     f"({row['model_used']}, {row['status']})",
                     flush=True,
                 )

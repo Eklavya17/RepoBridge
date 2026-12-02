@@ -7,6 +7,7 @@
 Only the standard library is used, so the core package needs no extra dependency.
 """
 
+import concurrent.futures
 import hashlib
 import json
 import os
@@ -63,11 +64,25 @@ class OllamaClient:
             headers={"content-type": "application/json"},
         )
         start = time.perf_counter()
-        try:
+
+        def call() -> dict[str, Any]:
             with urllib.request.urlopen(req, timeout=self.timeout) as resp:
-                data = json.loads(resp.read())
+                return json.loads(resp.read())
+
+        # The socket timeout alone did not fire when the Ollama server hung with an open
+        # connection (2026-12-01), so the whole call also gets a wall-clock limit. A hung
+        # worker thread is abandoned; the run goes on with an llm_error.
+        pool = concurrent.futures.ThreadPoolExecutor(max_workers=1)
+        try:
+            data = pool.submit(call).result(timeout=self.timeout + min(30.0, self.timeout))
+        except concurrent.futures.TimeoutError as exc:
+            raise LLMError(
+                f"no reply from Ollama within {self.timeout + min(30.0, self.timeout):.0f} s"
+            ) from exc
         except (urllib.error.URLError, TimeoutError) as exc:
             raise LLMError(f"Ollama request to {self.host} failed: {exc}") from exc
+        finally:
+            pool.shutdown(wait=False)
         return LLMReply(
             text=data.get("message", {}).get("content", ""),
             model=self.model,

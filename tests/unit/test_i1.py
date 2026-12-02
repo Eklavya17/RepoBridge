@@ -320,3 +320,85 @@ def test_openai_client_needs_a_key_for_openai_com(monkeypatch):
     monkeypatch.delenv("OPENAI_API_KEY", raising=False)
     with pytest.raises(LLMError, match="OPENAI_API_KEY"):
         OpenAIClient("gpt-test", base_url="https://api.openai.com/v1").complete("s", "u")
+
+
+# ------------------------------------------------------------ handoff between ladder steps
+
+RIGHT_PLACE_BAD_EDIT = {
+    "root_cause": {"function": "shop.discount.lookup_rate", "explanation": "returns None"},
+    "edits": [
+        {
+            "path": "shop/discount.py",
+            "search": 'return settings.get("discount")',
+            "replace": 'return settings.get("discount", None)',
+        }
+    ],
+}
+
+
+def test_handoff_none_keeps_the_prompt_unchanged():
+    small, large = FakeClient(RIGHT_PLACE_BAD_EDIT, "small"), FakeClient(GOOD, "large")
+    rec = run_thin_slice(REPO, TEST, [small, large], snapshot=SNAP, handoff="none")
+    assert rec["resolved"] and small.calls == large.calls == 1
+    assert "Earlier attempts" not in large.last_user
+    assert large.last_user == small.last_user
+    assert "given_prior" not in rec["attempts"][1]
+
+
+def test_handoff_diagnosis_shows_the_failed_attempt():
+    small, large = FakeClient(RIGHT_PLACE_BAD_EDIT, "small"), FakeClient(GOOD, "large")
+    rec = run_thin_slice(REPO, TEST, [small, large], snapshot=SNAP, handoff="diagnosis")
+    assert rec["handoff"] == "diagnosis" and rec["resolved"]
+    assert "Earlier attempts" not in small.last_user
+    prompt = large.last_user
+    assert "Another model (small) said the root cause is `shop.discount.lookup_rate`" in prompt
+    assert 'settings.get("discount", None)' in prompt  # the edit it tried
+    assert "the failing test still fails" in prompt  # what happened
+    assert "may be wrong" in prompt
+    second = rec["attempts"][1]
+    assert second["given_prior"] == ["shop.discount.lookup_rate"]
+    assert second["followed_prior"] is True
+
+
+def test_planted_wrong_prior_is_recorded_and_can_mislead():
+    """A wrong earlier diagnosis reaches the model; if the model repeats it, the run records
+    followed_prior so its effect can be counted."""
+    from repobridge.agents.repair import PriorAttempt
+
+    wrong = PriorAttempt("earlier", "shop.pricing.apply_rate", "rate is None here", (), "failed")
+    follows = FakeClient(BREAKS_OTHERS, "large")
+    rec = run_thin_slice(REPO, TEST, [follows], snapshot=SNAP, planted_prior=wrong)
+    assert rec["planted_prior"] == "shop.pricing.apply_rate"
+    assert "said the root cause is `shop.pricing.apply_rate`" in follows.last_user
+    assert rec["attempts"][0]["followed_prior"] is True
+    ignores = FakeClient(GOOD, "large")
+    rec = run_thin_slice(REPO, TEST, [ignores], snapshot=SNAP, planted_prior=wrong)
+    assert rec["resolved"] and rec["attempts"][0]["followed_prior"] is False
+
+
+def test_unknown_handoff_is_rejected():
+    with pytest.raises(ValueError, match="handoff"):
+        run_thin_slice(REPO, TEST, [FakeClient(GOOD)], snapshot=SNAP, handoff="all")
+
+
+def test_ollama_hard_timeout_when_server_hangs():
+    """The server accepts the request and never answers: the call fails with LLMError after
+    the wall-clock limit instead of blocking the run."""
+    release = threading.Event()
+
+    class Hang(BaseHTTPRequestHandler):
+        def do_POST(self):
+            release.wait(10)
+
+        def log_message(self, *a):
+            pass
+
+    server = HTTPServer(("127.0.0.1", 0), Hang)
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    try:
+        client = OllamaClient("m", host=f"http://127.0.0.1:{server.server_port}", timeout=0.5)
+        with pytest.raises(LLMError):
+            client.complete("s", "u")
+    finally:
+        release.set()
+        server.shutdown()

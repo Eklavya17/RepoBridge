@@ -9,6 +9,15 @@ baseline: whole files ranked by keyword search, with the same model, budget and 
 Model ladder: pass several clients, smallest first. Each one gets a fresh copy of the repo;
 the first fix that makes the failing test pass without breaking other tests wins, so a
 larger model is only used when a smaller one fails.
+
+Handoff between ladder steps (``handoff``):
+
+- ``"none"`` (default): every model gets the same prompt and starts from scratch.
+- ``"diagnosis"``: each failed attempt's root cause, explanation, edit and test outcome are
+  added to the next model's prompt, with a note that the diagnosis may be wrong.
+
+``planted_prior`` puts a given (usually deliberately wrong) earlier attempt in front of the
+first model. It exists only to measure how much a bad handoff misleads a model.
 """
 
 import json
@@ -19,16 +28,17 @@ from pathlib import Path
 from typing import Any
 
 from repobridge.agents.llm import LLMClient, LLMError
-from repobridge.agents.repair import propose_repair
+from repobridge.agents.repair import PriorAttempt, propose_repair
 from repobridge.context.anchors import Failure, parse_traceback
 from repobridge.context.prompt import PromptContext, files_context, graph_context
-from repobridge.evaluation.end_to_end import score_attempt
+from repobridge.evaluation.end_to_end import names_match, score_attempt
 from repobridge.graph.store import GraphStore
 from repobridge.graph.traversal import Graph
 from repobridge.ingestion.python_ast import index_repository
 from repobridge.ingestion.snapshot import git_snapshot
 from repobridge.verification.runners import Edit, EditError, Sandbox, TestResult
 
+HANDOFFS = ("none", "diagnosis")
 RUN_SCHEMA = "repobridge.run/v1"
 _FAILED = re.compile(r"^FAILED (\S+)")
 
@@ -71,11 +81,15 @@ def run_thin_slice(
     run_id: str | None = None,
     ground_truth: dict[str, Any] | None = None,
     name_match: bool = True,
+    handoff: str = "none",
+    planted_prior: PriorAttempt | None = None,
 ) -> dict[str, Any]:
     """Run the slice. If ``ground_truth`` is given (a fixture's ``ground_truth.toml``), each
     attempt is also scored on whether it named and patched the true root cause.
     ``name_match=False`` builds the graph with exact call resolution only (for ablations and for
     replaying runs recorded before name matching existed)."""
+    if handoff not in HANDOFFS:
+        raise ValueError(f"handoff must be one of {HANDOFFS}, not {handoff!r}")
     ladder = clients if isinstance(clients, list) else [clients]
     repo = Path(repo).resolve()
     started = time.perf_counter()
@@ -94,6 +108,8 @@ def run_thin_slice(
         "budget_tokens": budget,
         "depth": depth,
         "name_match": name_match,
+        "handoff": handoff,
+        "planted_prior": planted_prior.root_cause if planted_prior else None,
         "started_at": stamp,
     }
 
@@ -135,10 +151,25 @@ def run_thin_slice(
     }
 
     attempts = []
+    failed: list[PriorAttempt] = []
     for n, client in enumerate(ladder, start=1):
-        attempt = _attempt(repo, test, client, failure, pack, record["before"]["failing"], graph)
+        prior = tuple(failed) if handoff == "diagnosis" else ()
+        if planted_prior is not None and n == 1:
+            prior = (planted_prior, *prior)
+        attempt = _attempt(
+            repo, test, client, failure, pack, record["before"]["failing"], graph, prior
+        )
         attempt["n"] = n
         produced = attempt.pop("_artifacts")
+        shown = attempt.pop("_prior_attempt", None)
+        if prior:
+            attempt["given_prior"] = [p.root_cause for p in prior]
+            attempt["followed_prior"] = any(
+                p.root_cause and names_match(attempt.get("root_cause_predicted", ""), p.root_cause)
+                for p in prior
+            )
+        if shown is not None and not attempt["resolved"]:
+            failed.append(shown)
         if ground_truth is not None:
             attempt["score"] = score_attempt(
                 graph,
@@ -181,13 +212,49 @@ def _attempt(
     pack: PromptContext,
     failing_before: list,
     graph: Graph,
+    prior: tuple[PriorAttempt, ...] = (),
 ) -> dict[str, Any]:
     out: dict[str, Any] = {"model": client.model, "resolved": False, "_artifacts": {}}
     try:
-        proposal = propose_repair(client, test, failure, pack)
+        proposal = propose_repair(client, test, failure, pack, prior)
     except LLMError as exc:
         out.update(status="llm_error", error=str(exc))
         return out
+    out = _attempt_after_reply(out, repo, test, proposal, failing_before, graph)
+    # What the next model sees if this attempt fails (handoff="diagnosis").
+    out["_prior_attempt"] = PriorAttempt(
+        model=client.model,
+        root_cause=proposal.root_cause_function,
+        explanation=proposal.explanation,
+        edits=proposal.edits,
+        outcome=_outcome_line(out),
+    )
+    return out
+
+
+def _outcome_line(attempt: dict[str, Any]) -> str:
+    status = attempt.get("status")
+    if status == "not_resolved":
+        if not attempt.get("target_passed"):
+            return "the edit applied, but the failing test still fails: " + attempt.get(
+                "after_error", "(no error text)"
+            )
+        return "the failing test passed, but these tests broke: " + ", ".join(
+            attempt.get("regressions", [])
+        )
+    if status in ("no_patch", "patch_failed"):
+        return "the edit could not be applied: " + str(attempt.get("error", ""))[:200]
+    return str(status)
+
+
+def _attempt_after_reply(
+    out: dict[str, Any],
+    repo: Path,
+    test: str,
+    proposal,
+    failing_before: list,
+    graph: Graph,
+) -> dict[str, Any]:
     reply = proposal.reply
     out["_artifacts"]["reply.json"] = reply.text
     out.update(
@@ -215,6 +282,8 @@ def _attempt(
         out["patch_files"] = sorted({e.path for e in edits})
         after = box.run_tests(test)
         failing_after = failed_tests(box.run_tests())
+        if not after.passed:
+            out["after_error"] = parse_traceback(after.output, box.root).summary[:200]
     regressions = sorted(set(failing_after) - set(failing_before))
     resolved = after.passed and not regressions
     out.update(

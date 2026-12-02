@@ -35,6 +35,7 @@ def cmd_run(args: argparse.Namespace) -> int:
         context=args.context,
         budget=args.budget,
         depth=args.depth,
+        handoff=args.handoff,
         snapshot=snapshot,
         out_dir=args.out,
         ground_truth=ground_truth,
@@ -101,6 +102,12 @@ def add_run_command(sub) -> None:
     p.add_argument("--num-ctx", type=int, default=8192)
     p.add_argument("--budget", type=int, default=6000, help="context budget in tokens")
     p.add_argument("--depth", type=int, default=6, help="feeder depth for the graph pack")
+    p.add_argument(
+        "--handoff",
+        choices=["none", "diagnosis"],
+        default="none",
+        help="diagnosis: show a failed attempt (root cause, edit, test result) to the next model",
+    )
     p.add_argument("--snapshot", help="40-hex commit SHA (default: from git)")
     p.add_argument("--out", default="testing/results", help="where to write run.json")
     g = p.add_mutually_exclusive_group()

@@ -44,6 +44,43 @@ SCHEMA: dict[str, Any] = {
 
 
 @dataclass(frozen=True)
+class PriorAttempt:
+    """A failed attempt shown to the next model on the ladder (``handoff="diagnosis"``)."""
+
+    model: str
+    root_cause: str
+    explanation: str
+    edits: tuple[Edit, ...]
+    outcome: str  # one line: what happened when the edit was applied and the tests were run
+
+
+def _clip(text: str, limit: int = 300) -> str:
+    return text if len(text) <= limit else text[:limit] + " ...(cut)"
+
+
+def render_prior(priors: tuple[PriorAttempt, ...]) -> str:
+    """The earlier-attempt section of the prompt. It says plainly that the diagnosis may be
+    wrong, so the model checks it instead of copying it."""
+    parts = ["## Earlier attempts that did not fix the test"]
+    for p in priors:
+        edits = "\n".join(
+            f"  - {e.path}: replace `{_clip(e.search)}` with `{_clip(e.replace)}`" for e in p.edits
+        )
+        parts.append(
+            f"- Another model ({p.model}) said the root cause is `{p.root_cause or '(none)'}`: "
+            f"{_clip(p.explanation) or '(no explanation)'}\n"
+            f"  Its edit:\n{edits or '  - (no edit)'}\n"
+            f"  Result: {p.outcome}"
+        )
+    parts.append(
+        "That diagnosis may be right even though the edit failed, or it may be wrong. Check it "
+        "against the code above. If you agree, fix the bug at that location. If you disagree, "
+        "name the function you think is responsible.\n"
+    )
+    return "\n".join(parts) + "\n"
+
+
+@dataclass(frozen=True)
 class RepairProposal:
     root_cause_function: str
     explanation: str
@@ -52,7 +89,9 @@ class RepairProposal:
     parse_error: str | None = None
 
 
-def build_prompt(test: str, failure: Failure, pack: PromptContext) -> str:
+def build_prompt(
+    test: str, failure: Failure, pack: PromptContext, prior: tuple[PriorAttempt, ...] = ()
+) -> str:
     stack = (
         "\n".join(f"- {f.path}:{f.line} in {f.function}: {f.code}" for f in failure.frames)
         or "- (no frames inside the repository)"
@@ -63,6 +102,7 @@ def build_prompt(test: str, failure: Failure, pack: PromptContext) -> str:
         f"## Stack (outermost first)\n{stack}\n\n"
         f"## Code selected for this failure ({len(pack.items)} items, "
         f"about {pack.tokens} tokens)\n{pack.text}\n"
+        f"{render_prior(prior) if prior else ''}"
         "## Task\n"
         "Return JSON with:\n"
         "- root_cause.function: the fully qualified name of the function where the bug "
@@ -94,6 +134,10 @@ def parse_reply(reply: LLMReply) -> RepairProposal:
 
 
 def propose_repair(
-    client: LLMClient, test: str, failure: Failure, pack: PromptContext
+    client: LLMClient,
+    test: str,
+    failure: Failure,
+    pack: PromptContext,
+    prior: tuple[PriorAttempt, ...] = (),
 ) -> RepairProposal:
-    return parse_reply(client.complete(SYSTEM, build_prompt(test, failure, pack), SCHEMA))
+    return parse_reply(client.complete(SYSTEM, build_prompt(test, failure, pack, prior), SCHEMA))
