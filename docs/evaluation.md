@@ -86,7 +86,7 @@ Risk: a floor effect. If the small models resolve almost nothing, every system s
 - Report localization (function Recall@k, root cause in context) next to resolved rate. Localization still separates systems when repair fails.
 - If the pilot is all zeros, use a hosted larger model through the OpenAI-compatible client for the repair step only, and say so.
 
-Docker constraints on this machine (checked 2026-12-01): the `docker` command was not found, and C: has 45 GB free. The SWE-bench harness asks for about 120 GB. Either move Docker's disk image to another drive or build and delete images in batches.
+Docker constraints on this machine: Docker Desktop is installed and reachable (checked 2026-12-02), and C: has 38.7 GB free. The SWE-bench harness asks for about 120 GB for a full run, so the pilot runs in batches (§6.7).
 
 ### 6.4 Scoring: resolved is not enough
 
@@ -121,6 +121,38 @@ fault locations):
 2. **Failing test given**: every system, baselines included, also gets the `FAIL_TO_PASS`
    tests and their output. This is our fixture setting; it isolates context selection from
    reproduction, but its numbers are not comparable with published SWE-bench results.
+
+### 6.7 Running the SWE-bench harness (checked 2026-12-02)
+
+Harness: `swebench==5.0.2`, run from the image in `testing/benchmarks/harness/Dockerfile`.
+
+- **Do not run it directly on Windows.** It writes the test script it sends into each task
+  container with CRLF line endings, so `conda activate` and the test patch fail and every task
+  is reported unresolved, gold patch included.
+- **Run it from the Linux container** with the host's Docker socket mounted. The image needs
+  the docker CLI as well as the socket: the harness stops and removes task containers through
+  the CLI, and without it they are left running.
+- **Dataset name:** the harness needs `SWE-bench/SWE-bench_Lite`. The `princeton-nlp` copy has
+  no `image` column and fails with `KeyError: 'image'`. The two copies have the same 300 tasks,
+  base commits, patches and test patches. Their test lists differ only in encoding (JSON
+  strings vs lists), except for one task outside the pilot (`sympy__sympy-13177`, one test
+  fewer in each list in the `SWE-bench` copy).
+- **Check:** gold patch for `sympy__sympy-13773` resolved, 0 errors, 0 containers left
+  running, 42 s.
+- **Disk:** one prebuilt task image is 3.95 GB (sympy). The runner image is 976 MB and the
+  build cache 2.1 GB. C: has 38.7 GB free, so the 20-task pilot runs in batches of about 5
+  tasks with `docker image prune` between batches. Images from the same (repo, version) may
+  share layers, which would allow larger batches; this is not checked.
+
+Usage:
+
+```
+docker build -t repobridge-swebench testing/benchmarks/harness
+docker run --rm -v /var/run/docker.sock:/var/run/docker.sock -v <results dir>:/work \
+    -v <hf cache>:/root/.cache/huggingface repobridge-swebench \
+    --dataset_name SWE-bench/SWE-bench_Lite --predictions_path <preds.jsonl | gold> \
+    --instance_ids <ids> --max_workers 1 --run_id <id> --timeout 1800
+```
 
 ## 7. Own cases where current systems fail
 

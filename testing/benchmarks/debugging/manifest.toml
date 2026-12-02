@@ -8,10 +8,11 @@
 [[benchmark]]
 name = "swe-bench-lite"
 dataset = "princeton-nlp/SWE-bench_Lite"   # Hugging Face, split "test", 300 tasks, 12 repos, 64 (repo, version) groups
+harness_dataset = "SWE-bench/SWE-bench_Lite"   # same tasks; has the image column the harness needs (evaluation.md §6.7)
 role = "head-to-head with ARISE (22.0% Pass@1 with Qwen2.5-Coder-32B) and SWE-agent"
-needs = "Docker; one environment image per (repo, version)"
+needs = "Docker; one prebuilt image per task (~4 GB); harness runs from ../harness/Dockerfile"
 task_list = "swe-bench-lite-pilot.toml"   # written by select_subset.py
-status = "pilot selected 2026-12-02 (20 tasks: django 3.1, matplotlib 3.6, sympy 1.1); images not built"
+status = "pilot selected 2026-12-02 (20 tasks: django 3.1, matplotlib 3.6, sympy 1.1); harness checked on sympy__sympy-13773 (gold resolves); other images not pulled"
 
 [benchmark.selection]
 envs = 3     # (repo, version) groups, one per repo: bounds the images to build
