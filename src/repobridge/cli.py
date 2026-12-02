@@ -6,6 +6,7 @@ repobridge schemas --check  docs/schemas   fail if the committed schemas are sta
 repobridge validate FILE                validate a .json / .jsonl file of records
 repobridge index PATH                   index a Python repository into the graph (Stage B)
 repobridge query callers|callees|chains|tests|ego|slice|find|stats ...   query the graph
+repobridge run REPO --test NODEID       I1: diagnose and patch one failing test
 repobridge bundle                       arrives in Stage C
 """
 
@@ -173,6 +174,10 @@ def build_parser() -> argparse.ArgumentParser:
     from repobridge.graph.cli import add_graph_commands
 
     add_graph_commands(sub)
+
+    from repobridge.pipeline.cli import add_run_command
+
+    add_run_command(sub)
 
     for name, stage, help_ in [
         ("bundle", "C", "build a context bundle for a question"),
