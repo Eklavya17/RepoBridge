@@ -2,6 +2,7 @@
 
 import tomllib
 from dataclasses import dataclass, field
+from functools import cached_property
 from pathlib import Path
 
 from repobridge.core import ids
@@ -20,6 +21,7 @@ class Fixture:
     graph: Graph
     ground_truth: dict
     files: dict[str, str] = field(default_factory=dict)  # repo-relative path -> source
+    hotspots: list = field(default_factory=list)  # profile fixtures: filled with the anchors
 
     @property
     def required(self) -> list[str]:
@@ -30,15 +32,35 @@ class Fixture:
         return self.ground_truth["root_cause"]["entity"]
 
     @property
+    def kind(self) -> str:
+        """How the symptom is given: ``traceback`` (default) or ``profile`` (a slow benchmark)."""
+        return self.ground_truth["task"].get("kind", "traceback")
+
+    @cached_property
     def anchors(self) -> list[str]:
-        """Where retrieval starts: the failing test and, if known, the crash site."""
+        """Where retrieval starts.
+
+        - traceback fixtures: the failing test and, if known, the crash site;
+        - profile fixtures: the benchmark entry plus the hotspots found by running the benchmark
+          under cProfile (`repobridge.tasks.optimization.profile_anchors`).
+        """
         task = self.ground_truth["task"]
+        if self.kind == "profile":
+            from repobridge.tasks.optimization.profile_anchors import profile_anchors
+
+            anchors, self.hotspots = profile_anchors(
+                self.graph, self.root, task["benchmark"], entry=task.get("entry")
+            )
+            return anchors
         return [a for a in (task.get("test"), task.get("crash_site")) if a]
 
     @property
     def query(self) -> str:
-        """What a plain agent would search with: the error message plus the test name."""
+        """What a plain agent would search with: the error message plus the test name, or for a
+        slow benchmark, the symptom plus the benchmark name."""
         task = self.ground_truth["task"]
+        if self.kind == "profile":
+            return f"{task.get('symptom', '')} {task.get('benchmark', '')}"
         return f"{task.get('error', '')} {task.get('test', '')}"
 
     def repo_tokens(self) -> int:

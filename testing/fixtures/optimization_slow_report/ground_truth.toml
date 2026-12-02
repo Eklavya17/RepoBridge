@@ -1,0 +1,47 @@
+# Ground truth for the optimization fixture (work package O4), as designed in docs/example_runs.md
+# Part 2.
+#
+# Symptom: the report benchmark is slow; there is no failing test. build_report(users) calls
+# find_orders(user) once per user, and find_orders scans every order on each call, so the cost is
+# O(users x orders). The hot path is bench -> build_report -> find_orders -> all_orders.
+#
+# The workload is 1,000 users x 10,000 orders (the design says 2,000 x 50,000; that takes minutes
+# in pure Python, and the smaller size already puts ~90% of the time in find_orders).
+#
+# orders/archive.py is a decoy: its find_archived_orders looks like the store's lookup but is
+# indexed by user and never called on the report path.
+
+required_entities = [
+    "bench.bench_report.run",
+    "reports.build.build_report",
+    "orders.store.find_orders",
+    "orders.store.all_orders",
+]
+
+[task]
+kind = "profile"                      # anchors come from profiling the benchmark, not a traceback
+benchmark = "bench.bench_report"      # run as: python -m bench.bench_report (from repo/)
+entry = "bench.bench_report.run"
+symptom = "bench_report is slow: building the orders report takes too long for many users"
+correctness_test = "tests.test_report.test_report_counts_and_totals"
+
+[root_cause]
+entity = "orders.store.find_orders"
+slot = "loop"
+property = "cost_grows_with_users_x_orders"
+
+[expected_fix]
+where = "reports.build.build_report"
+what = "Build a user_id -> orders index once (one pass over all_orders) and look users up in it"
+must_preserve = "Order of orders per user; users with no orders still get a row"
+
+[hot_path]
+chain = [
+    "bench.bench_report.run",
+    "reports.build.build_report",
+    "orders.store.find_orders",
+    "orders.store.all_orders",
+]
+
+[decoys]
+entities = ["orders.archive.find_archived_orders"]

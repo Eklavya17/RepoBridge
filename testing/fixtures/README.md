@@ -18,3 +18,9 @@ on their task branches.
 - `cross_file_none/`: debugging fixture for Stage B. A missing `discount` key makes
   `lookup_rate` return None, which crashes in `apply_rate`; the test-to-parser chain is 5 hops,
   and `legacy_pricing.py` is a text-similar decoy. Checked by `tests/unit/test_graph.py`.
+- `optimization_slow_report/`: optimization fixture (work package O4, designed in
+  `docs/example_runs.md` Part 2). `build_report` calls `find_orders` once per user and
+  `find_orders` scans every order, so cost is O(users x orders); there is no failing test, only a
+  slow benchmark (`python -m bench.bench_report`). `kind = "profile"`: anchors come from running
+  the benchmark under cProfile (`repobridge.tasks.optimization.profile_anchors`).
+  `orders/archive.py` is a text-similar decoy. Checked by `tests/unit/test_optimization.py`.
