@@ -7,11 +7,11 @@
 
 [[benchmark]]
 name = "swe-bench-lite"
-dataset = "princeton-nlp/SWE-bench_Lite"   # Hugging Face, split "test", 300 tasks, 11 repos
+dataset = "princeton-nlp/SWE-bench_Lite"   # Hugging Face, split "test", 300 tasks, 12 repos, 64 (repo, version) groups
 role = "head-to-head with ARISE (22.0% Pass@1 with Qwen2.5-Coder-32B) and SWE-agent"
 needs = "Docker; one environment image per (repo, version)"
 task_list = "swe-bench-lite-pilot.toml"   # written by select_subset.py
-status = "selection script ready; metadata not downloaded yet"
+status = "pilot selected 2026-12-02 (20 tasks: django 3.1, matplotlib 3.6, sympy 1.1); images not built"
 
 [benchmark.selection]
 envs = 3     # (repo, version) groups, one per repo: bounds the images to build

@@ -58,7 +58,7 @@ The midterm (slide 8) names SWE-Bench Pro V2 and RepoDebug. Both numbers on the 
 |---|---|---|---|
 | SWE-Bench Pro V2 | 642 tasks, 11 repos (+ HARD-51 subset) | 89 invalid tasks dropped from the 731 public ones; on Hugging Face as `ScaleAI/SWE-bench_Pro` (default config = V2) | Nearly saturated at the frontier (Claude Opus 5: 638/642). Still separates small models. Python, Go, JS/TS; our graph is Python-only. One Docker image per task |
 | RepoDebug | 22 bug subtypes, 8 languages, 63 repos (17 in test) | EMNLP Findings 2025; tasks are bug identification, localization, repair; repos created after 2022 | Bugs are injected (syntax, logic, reference, several at once), not real. Only the Python part is usable now. Not yet checked whether repair is scored by running tests |
-| SWE-bench Lite | 300 tasks, 11 Python repos | ARISE reports 22.0% Pass@1 vs SWE-agent 17.3%, Function Recall@1 43.0 → 60.0, with Qwen2.5-Coder-32B | Needed for any "vs ARISE" claim; ARISE does not report on Pro |
+| SWE-bench Lite | 300 tasks, 12 Python repos (counted from the data, 2026-12-02) | ARISE reports 22.0% Pass@1 vs SWE-agent 17.3%, Function Recall@1 43.0 → 60.0, with Qwen2.5-Coder-32B | Needed for any "vs ARISE" claim; ARISE does not report on Pro |
 | Loc-Bench (LocAgent) / MULocBench | 560 / 1,100 issues | Localization at file, class, function level. Best Acc@5 on MULocBench is 35.2% (file), against 60%+ on Lite and Loc-Bench | Localization only, no repair. Needs no execution, so it runs without Docker |
 | DistDebug-Bench | 120 incidents, 11 distributed systems | Human-labelled root-cause regions; only 12 fixes are at the crash site, 27 cross a component boundary (another version of the paper says 13 / 26) | Closest match to our claim. Languages not yet checked |
 | SWE-bench-Live | 1,319 tasks, 93 repos, issues from 2024 on | Best reported: OpenHands + Claude 3.7 Sonnet at 19.25% | Use a small slice as a contamination check |
@@ -102,6 +102,25 @@ For benchmarks, ground truth for "root cause" is the set of functions changed by
 ### 6.5 Distance strata
 
 For each task, measure graph distance (calls) between the traceback frames and the gold-patch functions, then report every metric per stratum: distance 0 (fix at crash site), 1–2, 3+, and "no traceback". This is where per-kind dilution measurement (N5) shows up: if RepoBridge helps, the gap over baselines should grow with distance. Needs a tagger that runs our graph over each task's repo at its base commit.
+
+### 6.6 SWE-bench Lite pilot: what the task list shows (2026-12-02)
+
+Task list: `testing/benchmarks/debugging/swe-bench-lite-pilot.toml` (dataset revision
+`6ec7bb89`, 20 tasks: 7 django 3.1, 6 matplotlib 3.6, 7 sympy 1.1, seed 527). Every task's
+gold patch changes one file.
+
+**Only 4 of the 20 issues contain a traceback** (64 of 300 in all of Lite). Our pipeline
+starts from a failing test and its traceback. SWE-bench's failing tests (`FAIL_TO_PASS`) come
+from the maintainers' test patch, written after the fix, and SWE-agent and ARISE are not given
+them. So there are two settings, reported separately (§5 already requires this for supplied
+fault locations):
+
+1. **Issue only** (standard SWE-bench, comparable with ARISE and SWE-agent): every system gets
+   the issue text. RepoBridge needs anchors from the issue text (named symbols, a traceback if
+   present, a reproduction it writes and runs). Not built yet.
+2. **Failing test given**: every system, baselines included, also gets the `FAIL_TO_PASS`
+   tests and their output. This is our fixture setting; it isolates context selection from
+   reproduction, but its numbers are not comparable with published SWE-bench results.
 
 ## 7. Own cases where current systems fail
 
