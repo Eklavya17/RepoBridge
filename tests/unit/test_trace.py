@@ -11,6 +11,7 @@ from repobridge.agents.llm import LLMReply, ReplayClient
 from repobridge.agents.scout import CALLEE, CREATED, answer_schema, build_scout_pack
 from repobridge.context.anchors import parse_traceback
 from repobridge.context.prompt import graph_context
+from repobridge.context.sources import Sources
 from repobridge.core import ids
 from repobridge.core.schemas import Status, Summary
 from repobridge.evaluation import load_fixture
@@ -136,6 +137,16 @@ def test_schema_allows_only_offered_options_and_lines(fx):
     props = answer_schema(pack)["properties"]
     assert props["choice"]["enum"] == list(pack.options)
     assert props["lines"]["items"]["enum"][0] == e.span.start_line
+
+
+def test_narrowing_alone_never_eliminates(fx, failure, monkeypatch):
+    """A slice that leaves one option is not proof: every option is offered instead."""
+    nothing = Sources(frozenset(), frozenset(), True)
+    monkeypatch.setattr("repobridge.agents.coordinator.sources", lambda *a: nothing)
+    client = Scripted(reply(fx, "shop.pricing.apply_rate", "itself makes it"))
+    trace = trace_origin(fx.graph, failure, client, observed=fx.observed())
+    assert trace.calls == 1
+    assert "shop.pricing.total_price passes it in" in client.prompts[0]
 
 
 def test_nothing_is_eliminated_when_functions_were_dropped_for_budget(fx, failure):

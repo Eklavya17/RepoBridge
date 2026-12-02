@@ -301,7 +301,41 @@ Same run as above; the first version's replies are no longer in the cassette.
    explanation at every step.
 5. These changes were made after reading failures on these same fixtures, so v2 is tuned on them.
 
-**Next idea, not built:** record the local variables at each frame when the failing test runs
-(observed evidence), so the wrong variable is known instead of guessed. The existing backward slice
-can then narrow the options to what feeds that variable, with no model call when only one source is
-left. This matches the architecture rule that a tool answers before an agent is asked.
+### I3 with observed values, third version (2026-12-02)
+
+**Changed:** the failing test is run with a pytest plugin that records the local variables of each
+in-repo frame (`verification/values_plugin.py`). For `None` errors these values pick the wrong
+variable on the crash line; otherwise all variables on that line are kept. The backward slice then
+decides which callees, and whether any callers, are offered (`context/sources.py`). The observed
+values are also shown to the model. `run_trace.py --values`; without it, v2 behaviour.
+
+The first run had a fault in our code: the slicer did not count `totals[code] = ...` as changing
+`totals`, so `currency_of` was never offered in `sibling_branch_none`, and a single remaining option
+was taken as proof. Both are fixed: in-place changes now count as definitions, and if narrowing
+leaves one option, every option is offered. "v3a" is before the fix, "v3" after.
+
+| | qwen v1 | v2 | v3a | v3 | gemma v1 | v2 | v3a | v3 |
+|---|---|---|---|---|---|---|---|---|
+| Trace names the root cause | 0/6 | 1/6 | 0/6 | 0/6 | 2/6 | 3/6 | 3/6 | 4/6 |
+| Root cause anywhere in the chain | 0/6 | 1/6 | 0/6 | 0/6 | 3/6 | 3/6 | 3/6 | 4/6 |
+| Root cause in full, chain pinned, 0.4 (plain 2/6) | 2/6 | 2/6 | 2/6 | 2/6 | 4/6 | 4/6 | 4/6 | 5/6 |
+| Root cause in full, chain pinned, 0.6 (plain 3/6) | 3/6 | 3/6 | 3/6 | 3/6 | 5/6 | 4/6 | 4/6 | 5/6 |
+| Model calls, all six traces | - | 15 | 8 | 8 | - | 17 | 15 | 16 |
+| Prompt tokens, all six traces | - | 5416 | 2770 | 2770 | - | 7078 | 6365 | 6878 |
+
+Single repair call, same C2 pack: qwen 3/6 (0.4) and 2/6 (0.6); gemma 1/6 and 4/6.
+
+1. **Gemma goes from 3/6 to 4/6.** `deep_chain_none` is now right, because the values show that
+   `limit` is the `None`; `sibling_branch_none` is right in v2 and v3. At 0.6 the single call also
+   names 4/6, so naming the root cause is a tie there.
+2. **Qwen drops from 1/6 to 0/6** and stops after fewer questions. In five of its six traces it
+   answers "this function makes it" at the crash site or one function later. The cause
+   (the shown values or the shorter option list) is not known.
+3. **Still wrong for gemma:** `misleading_keyerror` blames the crash site although the values show
+   the wrong keys arriving in `row`; `off_by_one_page` stops at `page_slice`, where no frame is on
+   the stack, so there are no values.
+4. v2 and v3 differ in two things (values shown, options narrowed); this run does not separate them.
+
+Six self-written fixtures, one run each, and v2 and v3 were both tuned on them. The one-fixture
+differences above are not evidence of a general gain. Whether a pinned pack gives better repairs is
+not measured.

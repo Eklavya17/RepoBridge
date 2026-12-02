@@ -10,6 +10,7 @@ can never be applied in the wrong place.
 """
 
 import difflib
+import json
 import os
 import shutil
 import subprocess
@@ -17,6 +18,7 @@ import sys
 import tempfile
 from dataclasses import dataclass
 from pathlib import Path
+from typing import Any
 
 IGNORE = shutil.ignore_patterns("__pycache__", ".pytest_cache", "*.pyc", ".git", ".venv")
 
@@ -53,11 +55,37 @@ class Sandbox:
     def __exit__(self, *exc: object) -> None:
         self._tmp.cleanup()
 
-    def run_tests(self, target: str | None = None, timeout: float = 300.0) -> TestResult:
+    def run_with_values(
+        self, target: str, timeout: float = 300.0
+    ) -> tuple[TestResult, list[dict[str, Any]]]:
+        """Run one test and return the local values of each in-repo frame if it failed
+        (``verification.values_plugin``). The plugin stays outside the sandboxed repo."""
+        tmp = Path(self._tmp.name)
+        shutil.copy(Path(__file__).with_name("values_plugin.py"), tmp / "repobridge_values.py")
+        out = tmp / "values.json"
+        out.unlink(missing_ok=True)
+        old = os.environ.get("PYTHONPATH")
+        env = {
+            "REPOBRIDGE_VALUES_ROOT": str(self.root),
+            "REPOBRIDGE_VALUES_OUT": str(out),
+            "PYTHONPATH": str(tmp) + (os.pathsep + old if old else ""),
+        }
+        result = self.run_tests(target, timeout, ["-p", "repobridge_values"], env)
+        frames = json.loads(out.read_text(encoding="utf-8")) if out.exists() else []
+        return result, frames
+
+    def run_tests(
+        self,
+        target: str | None = None,
+        timeout: float = 300.0,
+        extra_args: list[str] | None = None,
+        extra_env: dict[str, str] | None = None,
+    ) -> TestResult:
         cmd = [sys.executable, "-m", "pytest", "-q", "--tb=native", "-p", "no:cacheprovider"]
+        cmd += extra_args or []
         if target:
             cmd.append(target)
-        env = {**os.environ, "PYTHONDONTWRITEBYTECODE": "1"}
+        env = {**os.environ, "PYTHONDONTWRITEBYTECODE": "1", **(extra_env or {})}
         try:
             run = subprocess.run(
                 cmd, cwd=self.root, capture_output=True, text=True, timeout=timeout, env=env

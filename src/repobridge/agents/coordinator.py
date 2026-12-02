@@ -17,6 +17,14 @@ from repobridge.agents.gate import check_finding
 from repobridge.agents.llm import LLMClient, LLMError
 from repobridge.agents.scout import CALLEE, CREATED, ask_scout, build_scout_pack
 from repobridge.context.anchors import Failure, entity_at
+from repobridge.context.sources import (
+    RETURN,
+    ObservedFrame,
+    argument_criterion,
+    crash_criterion,
+    frames_of,
+    sources,
+)
 from repobridge.core import ids
 from repobridge.core.schemas import (
     Budget,
@@ -99,7 +107,11 @@ def trace_origin(
     budget: int = 2000,
     max_steps: int = MAX_STEPS,
     summaries: SummaryStore | None = None,
+    observed: tuple[ObservedFrame, ...] | None = None,
 ) -> Trace:
+    """``observed``: local values recorded when the test failed. With them, the wrong variable is
+    worked out from the crash line and only functions that can feed it are offered. Without them
+    every callee and caller is offered."""
     out = Trace()
     store = summaries if summaries is not None else SummaryStore()
     entity = start_entity(graph, failure)
@@ -116,16 +128,32 @@ def trace_origin(
     )
     topic = _snake(f"origin_of_{failure.error_type or 'failure'}_{failure.message}")[:80]
     accepted: set[str] = set()
+    criterion = None
+    if observed:
+        frames = frames_of(entity, observed)
+        criterion = crash_criterion(graph, entity, failure.summary, frames)
+        if criterion is not None and criterion.names:
+            values = {k: v for f in frames for k, v in f.values.items()}
+            shown = ", ".join(f"`{n}` is {values[n]}" for n in sorted(criterion.names))
+            ask = (
+                f"The test fails in {entity.qualified_name}, where {shown} (observed). Where does "
+                "the wrong value come from?"
+            )
 
     while True:
         out.chain.append(entity.entity_id)
         if len(out.steps) >= max_steps:
             out.stopped = "step_limit"
             return out
+        if criterion is not None:  # an answer found with narrowing is only reused with the same one
+            names = ["return"] if criterion.names is None else sorted(criterion.names)
+            topic = (topic + "_via_" + _snake("_".join(names) or "call"))[:120]
         question = Question(QuestionKind.SLOT_PROPERTY, entity.entity_id, "return", topic)
+        narrowed = sources(graph, entity, criterion) if criterion is not None else None
+        seen = {k: v for f in frames_of(entity, observed or ()) for k, v in f.values.items()}
         step = _answer(
             graph, client, out, store, question, entity, failure, ask, budget,
-            path_ids, frozenset(out.chain), investigation, accepted,
+            path_ids, frozenset(out.chain), investigation, accepted, narrowed, seen,
         )  # fmt: skip
         if step is None:
             return out
@@ -135,6 +163,14 @@ def trace_origin(
             out.stopped = CREATED
             return out
         came_from, entity = entity, graph.entity(step.target)
+        if observed:
+            if step.answer == CALLEE:
+                criterion = RETURN
+            else:
+                params = narrowed.params if narrowed is not None else frozenset()
+                criterion = argument_criterion(
+                    graph, entity, came_from, params, frames_of(entity, observed)
+                )
         how = "returned to" if step.answer == CALLEE else "passed to"
         ask = (
             f"A wrong value is {how} {came_from.qualified_name}. Reason given there: "
@@ -148,7 +184,7 @@ def trace_origin(
 
 def _answer(
     graph, client, out, store, question, entity, failure, ask, budget,
-    path_ids, skip, investigation, accepted,
+    path_ids, skip, investigation, accepted, narrowed, seen,
 ) -> Step | None:  # fmt: skip
     hit = store.get(graph, question)
     if hit is not None:
@@ -164,7 +200,10 @@ def _answer(
                 reused=True,
             )
     order = ids.new_id("WO", f"{investigation}|{question.entity}|{question.property}")
-    pack = build_scout_pack(graph, entity, order, budget, path_ids, skip)
+    pack = build_scout_pack(graph, entity, order, budget, path_ids, skip, narrowed, seen)
+    if pack is not None and narrowed is not None and len(pack.options) < 2:
+        # The slice misses globals, object fields and aliases, so it may not decide alone.
+        pack = build_scout_pack(graph, entity, order, budget, path_ids, skip, None, seen)
     if pack is None:
         out.stopped = "too_large"
         return None

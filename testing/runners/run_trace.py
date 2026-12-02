@@ -31,14 +31,16 @@ def full_functions(text: str) -> set[str]:
     return set(re.findall(r"^### (\S+)  \(.*; full\)$", text, re.MULTILINE))
 
 
-def run(fx, client, fracs) -> dict:
+def run(fx, client, fracs, values) -> dict:
     root = fx.root_cause
     failure = parse_traceback(fx.traceback, fx.root)
-    trace = trace_origin(fx.graph, failure, client)
+    observed = fx.observed() if values else None
+    trace = trace_origin(fx.graph, failure, client, observed=observed)
     name = {i: fx.graph.entity(i).qualified_name for i in trace.chain}
     row = {
         "fixture": fx.name,
         "model": client.model,
+        "values": values,
         "root_cause": root,
         "trace_origin": name.get(trace.origin, ""),
         "trace_correct": name.get(trace.origin) == root,
@@ -74,6 +76,7 @@ def main() -> None:
     ap.add_argument("--models", nargs="+", required=True)
     ap.add_argument("--fixtures", nargs="*")
     ap.add_argument("--fracs", nargs="+", type=float, default=[0.4, 0.6])
+    ap.add_argument("--values", action="store_true", help="use observed local values")
     ap.add_argument("--record", help="cassette to record replies in")
     ap.add_argument("--out", default=str(ROOT / "testing" / "results" / "trace"))
     args = ap.parse_args()
@@ -88,7 +91,7 @@ def main() -> None:
         for fdir in sorted(p for p in FIXTURES.iterdir() if (p / "ground_truth.toml").exists()):
             if args.fixtures and fdir.name not in args.fixtures:
                 continue
-            row = run(load_fixture(fdir), client, args.fracs)
+            row = run(load_fixture(fdir), client, args.fracs, args.values)
             rows.append(row)
             print(
                 row["model"],
@@ -105,7 +108,7 @@ def main() -> None:
                 },
                 flush=True,
             )
-            name = re.sub(r"\W+", "_", "_".join(args.models))
+            name = re.sub(r"\W+", "_", "_".join(args.models)) + ("_values" if args.values else "")
             (out / f"{name}.json").write_text(json.dumps(rows, indent=1) + "\n", encoding="utf-8")
 
 

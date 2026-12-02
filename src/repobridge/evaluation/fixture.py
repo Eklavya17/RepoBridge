@@ -4,6 +4,7 @@ import tomllib
 from dataclasses import dataclass, field
 from pathlib import Path
 
+from repobridge.context.sources import ObservedFrame
 from repobridge.core import ids
 from repobridge.graph.store import GraphStore
 from repobridge.graph.traversal import Graph
@@ -57,6 +58,14 @@ class Fixture:
                     out = out.replace(sandbox_root, str(self.root))
                 self._traceback = out
         return self._traceback
+
+    def observed(self) -> tuple[ObservedFrame, ...]:
+        """Local values of each in-repo frame when the failing test is run."""
+        from repobridge.verification.runners import Sandbox
+
+        with Sandbox(self.root) as box:
+            _, frames = box.run_with_values(self.node_id)
+        return tuple(ObservedFrame(**f) for f in frames)
 
     @property
     def query(self) -> str:

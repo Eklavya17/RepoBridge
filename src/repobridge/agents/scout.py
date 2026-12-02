@@ -16,6 +16,7 @@ from typing import Any
 
 from repobridge.agents.llm import LLMClient, LLMReply
 from repobridge.context.bundle import signature_text
+from repobridge.context.sources import Sources
 from repobridge.context.tokens import count_tokens
 from repobridge.core import ids
 from repobridge.core.schemas import (
@@ -97,16 +98,23 @@ def build_scout_pack(
     budget: int,
     path_ids: frozenset[str] = frozenset(),
     skip: frozenset[str] = frozenset(),
+    narrowed: Sources | None = None,
+    values: dict[str, str] | None = None,
 ) -> ScoutPack | None:
     """The pack for one question, or None if the function alone is over the budget.
 
     ``path_ids`` are the functions on the failing stack: if any caller is on it, only those
-    callers are offered. ``skip`` are functions already examined; they are not offered again."""
+    callers are offered. ``skip`` are functions already examined; they are not offered again.
+    ``narrowed`` limits the options to what can feed the wrong value; ``values`` are the local
+    values observed in this function when the test failed."""
     body = _body(graph, entity)
     numbered = "\n".join(
         f"{n:>5}  {line}" for n, line in enumerate(body, start=entity.span.start_line)
     )
     head = f"### {entity.qualified_name}  ({entity.path})\n```python\n{numbered}\n```"
+    if values:
+        shown = "\n".join(f"- {k} = {v}" for k, v in values.items())
+        head += f"\n\n## Values in this function when the test failed (observed)\n{shown}"
     used = count_tokens(head)
     if used > budget:
         return None
@@ -120,6 +128,9 @@ def build_scout_pack(
     caller_entities = graph.callers(entity.entity_id)
     on_path = [c for c in caller_entities if c.entity_id in path_ids]
     caller_entities = on_path or caller_entities
+    if narrowed is not None and narrowed.known:
+        callee_entities = [e for e in callee_entities if e and e.entity_id in narrowed.callees]
+        caller_entities = caller_entities if narrowed.params else []
 
     sections = [head]
     chosen: list[tuple[str, ProgramEntity, str]] = []

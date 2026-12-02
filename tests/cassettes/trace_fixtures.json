@@ -20,6 +20,13 @@
   "seconds": 2.56,
   "text": "{\n  \"why\": \"The wrong value that makes app.validate.check fail is passed in by app.transform.apply on line 6, which is called by app.service.process on line 7.\",\n  \"lines\": [6, 7],\n  \"choice\": \"A\"\n}"
  },
+ "0c62929c9e1ff18f622d932d": {
+  "completion_tokens": 618,
+  "model": "gemma4:e4b",
+  "prompt_tokens": 530,
+  "seconds": 12.32,
+  "text": "{\n    \"why\": \"The wrong value `rate = None` is assigned on line 15 by calling `shop.discount.resolve_rate`, meaning the function returns the incorrect value.\",\n    \"lines\": [\n        15\n    ],\n    \"choice\": \"A\"\n}"
+ },
  "14e410b6a2a857290adfa658": {
   "completion_tokens": 138,
   "model": "qwen2.5:1.5b",
@@ -54,6 +61,13 @@
   "prompt_tokens": 323,
   "seconds": 32.05,
   "text": "{\"why\": \"The KeyError occurs because the dictionary 'row' passed to format_row is missing the key 'name', and the function calling format_row, build_report, is responsible for iterating over and passing these data records.\", \"lines\": [12], \"choice\": \"A\"}"
+ },
+ "2482be121430afc1213e040c": {
+  "completion_tokens": 549,
+  "model": "gemma4:e4b",
+  "prompt_tokens": 387,
+  "seconds": 15.49,
+  "text": "{\"why\": \"The wrong value (None) is returned by app.config.limit because it calls settings().get(name), which returns None if the specified configuration key is missing.\", \"lines\": [8, 9], \"choice\": \"A\"}"
  },
  "2757e42359669b80bdff5f79": {
   "completion_tokens": 111,
@@ -90,6 +104,13 @@
   "seconds": 4.14,
   "text": "{\n  \"root_cause\": {\n    \"function\": \"billing.catalog.Catalog.lookup\",\n    \"explanation\": \"The `lookup` method of the `Catalog` class is expected to return a `Pricer` object, but it is receiving a `NoneType` as input, which is causing the TypeError.\"\n  },\n  \"edits\": [\n    {\n      \"path\": \"billing/catalog.py\",\n      \"search\": \"self.prices.lookup(sku)\",\n      \"replace\": \"self.prices.get(sku)\"\n    }\n  ]\n}"
  },
+ "359d29c04a874b18b5d0e35d": {
+  "completion_tokens": 554,
+  "model": "gemma4:e4b",
+  "prompt_tokens": 443,
+  "seconds": 13.04,
+  "text": "{\"why\": \"The wrong value `None` is returned by `shop.discount.lookup_rate` because it attempts to retrieve the key \\\"discount\\\" from the settings dictionary, and if the key is missing, the `.get()` method returns `None`.\", \"lines\": [24], \"choice\": \"B\"}"
+ },
  "387a7e85a3b26049c995efd5": {
   "completion_tokens": 43,
   "model": "qwen2.5:1.5b",
@@ -97,12 +118,26 @@
   "seconds": 2.54,
   "text": "{\n  \"why\": \"The wrong value that makes app.validate.check fail is passed in by app.transform.apply on line 6.\",\n  \"lines\": [6],\n  \"choice\": \"B\"\n}"
  },
+ "3ac6eb5160daa0986db4eb65": {
+  "completion_tokens": 70,
+  "model": "qwen2.5:1.5b",
+  "prompt_tokens": 336,
+  "seconds": 2.77,
+  "text": "{\n  \"why\": \"The function `app.rules.threshold_for` is called on line 7, and it returns `None` because `kind == 'payment'` is `True` and `config.limit(\",\"lines\": [\n    8,\n    9\n  ],\n  \"choice\": \"B\"\n}"
+ },
  "3e7f947a6f3e6c525845569e": {
   "completion_tokens": 1182,
   "model": "gemma4:e4b",
   "prompt_tokens": 500,
   "seconds": 49.39,
   "text": "{\n    \"why\": \"The error description explicitly states that the function calling format_row, build_report, is responsible for iterating over and passing the wrong value.\",\n    \"lines\": [\n        8\n    ],\n    \"choice\": \"C\"\n}"
+ },
+ "3f4b28d48354e2a863893215": {
+  "completion_tokens": 1014,
+  "model": "gemma4:e4b",
+  "prompt_tokens": 375,
+  "seconds": 36.1,
+  "text": "{\"why\": \"The wrong value (None) is returned because the configuration key 'name' is missing from the dictionary provided by app.config.settings.\", \"lines\": [9], \"choice\": \"A\"}"
  },
  "46ff5b5effcf8df955fe308c": {
   "completion_tokens": 1476,
@@ -124,6 +159,13 @@
   "prompt_tokens": 324,
   "seconds": 2.5,
   "text": "{\n  \"why\": \"The wrong value that makes app.validate.check fail is passed in by app.transform.apply on line 6.\",\n  \"lines\": [6],\n  \"choice\": \"A\"\n}"
+ },
+ "50c4ea165778c7e88da0d3e8": {
+  "completion_tokens": 748,
+  "model": "gemma4:e4b",
+  "prompt_tokens": 379,
+  "seconds": 30.63,
+  "text": "{\"why\": \"The function report.render.render_totals uses a list comprehension iterating over a sequence (ordered) that contains a tuple where the first element (code) is None, passing this incorrect value to format_line.\", \"lines\": [10], \"choice\": \"A\"}"
  },
  "5326b1903abe00d2f63abd15": {
   "completion_tokens": 43,
@@ -152,6 +194,34 @@
   "prompt_tokens": 495,
   "seconds": 4.87,
   "text": "{\n  \"root_cause\": {\n    \"function\": \"pager.api.list_users\",\n    \"explanation\": \"The bug originates in the `list_users` function of the `pager.api` module. The expected output is `['ari', 'bo']`, but the actual output is `['chen', 'dana']`. This suggests that the `list_users` function is not correctly filtering the users based on the page parameter.\"\n  },\n  \"edits\": [\n    {\n      \"path\": \"tests/test_api.py:7\",\n      \"search\": \"assert list_users(USERS, page=1)['users'] == ['ari', 'bo']\",\n      \"replace\": \"assert list_users(USERS, page=1)['users'] == ['ari', 'bo']\"\n    }\n  ]\n}"
+ },
+ "5ca0e1fa4fe73ec64f003816": {
+  "completion_tokens": 539,
+  "model": "gemma4:e4b",
+  "prompt_tokens": 369,
+  "seconds": 21.52,
+  "text": "{\n    \"why\": \"The observed value `rate = None` is passed into `apply_rate` by the calling function `total_price`, which is the source of the incorrect argument.\",\n    \"lines\": [\n        11\n    ],\n    \"choice\": \"A\"\n}"
+ },
+ "5d5b4b05cf73bd82e2cde474": {
+  "completion_tokens": 553,
+  "model": "gemma4:e4b",
+  "prompt_tokens": 381,
+  "seconds": 22.87,
+  "text": "{\n    \"why\": \"The wrong value, None, is returned by `billing.catalog.Catalog.lookup` when the provided SKU is not found in the catalog's prices dictionary, and `billing.pricer.Pricer.unit_price` simply passes this None value through.\",\n    \"lines\": [\n        9\n    ],\n    \"choice\": \"A\"\n}"
+ },
+ "6231fbdda3f7b074d9b0a2bb": {
+  "completion_tokens": 530,
+  "model": "gemma4:e4b",
+  "prompt_tokens": 513,
+  "seconds": 11.18,
+  "text": "{\n    \"why\": \"The wrong value (None) is returned by report.money.currency_of when the currency symbol extracted from the record amount is not found in its internal dictionary.\",\n    \"lines\": [\n        15\n    ],\n    \"choice\": \"A\"\n}"
+ },
+ "6333c7731d088e26b741c2b3": {
+  "completion_tokens": 77,
+  "model": "qwen2.5:1.5b",
+  "prompt_tokens": 331,
+  "seconds": 2.67,
+  "text": "{\n  \"why\": \"The test fails in sheets.report.format_row, where `row` is {'Name': 'ana', 'Amount': '3'} (observed). The wrong value comes from `row` itself, as it is passed directly to `format_row` without any modification.\",\n  \"lines\": [11],\n  \"choice\": \"B\"\n}"
  },
  "64075d4cc52a6300ad4ce458": {
   "completion_tokens": 2474,
@@ -230,6 +300,13 @@
   "seconds": 2.56,
   "text": "{\n  \"why\": \"The value is returned by the `fetch_page` function, which is called by `list_users` on line 7.\",\n  \"lines\": [7],\n  \"choice\": \"B\"\n}"
  },
+ "8e876571b6ee372ce4f1a014": {
+  "completion_tokens": 453,
+  "model": "gemma4:e4b",
+  "prompt_tokens": 397,
+  "seconds": 17.5,
+  "text": "{\n    \"why\": \"The multiplication fails because the value returned by `pricer.unit_price(sku)` is `None`, which cannot be multiplied by the integer `qty`.\",\n    \"lines\": [\n        5\n    ],\n    \"choice\": \"A\"\n}"
+ },
  "8e941de7d5182cc44b0a340f": {
   "completion_tokens": 622,
   "model": "gemma4:e4b",
@@ -293,6 +370,13 @@
   "seconds": 48.16,
   "text": "{\n    \"why\": \"The provided context explicitly states that the wrong value is generated by the function responsible for slicing the list, which is `page_slice`, pointing to the function itself as the source of the error.\",\n    \"lines\": [\n        10\n    ],\n    \"choice\": \"B\"\n}"
  },
+ "b04db62e3ea17a78897b0bd1": {
+  "completion_tokens": 76,
+  "model": "qwen2.5:1.5b",
+  "prompt_tokens": 355,
+  "seconds": 2.69,
+  "text": "{\n  \"why\": \"The test fails in billing.invoice.line_total, and the function line_total is called with a NoneType value for pricer. The function line_total calls pricer.unit_price, which returns NoneType. Therefore, the wrong value comes from the function itself.\",\n  \"lines\": [4, 5],\n  \"choice\": \"B\"\n}"
+ },
  "baa131dec0878a4316955bd0": {
   "completion_tokens": 47,
   "model": "qwen2.5:1.5b",
@@ -307,6 +391,20 @@
   "seconds": 2.67,
   "text": "{\n  \"why\": \"The error occurs in `report.render.format_line` when `code.lower()` is called, but `code.lower` is not defined in the function. The function `report.render.render_totals` passes values in, but it does not define `code.lower`.\",\n  \"lines\": [8],\n  \"choice\": \"C\"\n}"
  },
+ "c7986214fde13087634403b5": {
+  "completion_tokens": 543,
+  "model": "gemma4:e4b",
+  "prompt_tokens": 368,
+  "seconds": 23.36,
+  "text": "{\n    \"why\": \"The function attempts to access keys 'name' and 'amount' (lowercase) in the dictionary, but the observed input dictionary uses keys 'Name' and 'Amount' (uppercase), causing a KeyError.\",\n    \"lines\": [\n        12\n    ],\n    \"choice\": \"B\"\n}"
+ },
+ "c7c37165f175bb03beb59753": {
+  "completion_tokens": 1072,
+  "model": "gemma4:e4b",
+  "prompt_tokens": 688,
+  "seconds": 44.73,
+  "text": "{\"why\": \"The wrong key (None) is generated inside report.pipeline.summarize when it calls money.currency_of(record[\\\"amount\\\"]), which returns None for at least one record, causing the key to be None.\", \"lines\": [8], \"choice\": \"A\"}"
+ },
  "cba94b79540347f0b1fb625a": {
   "completion_tokens": 873,
   "model": "gemma4:e4b",
@@ -314,12 +412,26 @@
   "seconds": 39.23,
   "text": "{\n    \"why\": \"The wrong value (a key of None) is passed into report.render.render_totals via the 'totals' argument, which is provided by report.pipeline.build_report.\",\n    \"lines\": [\n        6\n    ],\n    \"choice\": \"A\"\n}"
  },
+ "cecae30b398d14bbda7cacd8": {
+  "completion_tokens": 555,
+  "model": "gemma4:e4b",
+  "prompt_tokens": 462,
+  "seconds": 13.54,
+  "text": "{\"why\": \"The variable `limit` is assigned the value returned by `app.rules.threshold_for` on line 7, and since the observed value is `None`, the error originates from this function call.\", \"lines\": [7], \"choice\": \"A\"}"
+ },
  "cf9b80468bcc5beb9a846632": {
   "completion_tokens": 1421,
   "model": "gemma4:e4b",
   "prompt_tokens": 354,
   "seconds": 57.65,
   "text": "{\n    \"why\": \"Neither app.handlers.handle nor app.service.process is responsible for generating the wrong value; the NoneType is sourced from the input data structure itself.\",\n    \"lines\": [\n        6\n    ],\n    \"choice\": \"B\"\n}"
+ },
+ "d0da3a555b1897706b3dd1fc": {
+  "completion_tokens": 90,
+  "model": "qwen2.5:1.5b",
+  "prompt_tokens": 343,
+  "seconds": 2.88,
+  "text": "{\n  \"why\": \"The function `report.render.format_line` is called with `code` set to `None`, which is why the `AttributeError` occurs. The `code.lower` method is called on `None`, which raises an `AttributeError` because `None` is an `NoneType` and does not have a `lower` method.\",\n  \"lines\": [9],\n  \"choice\": \"B\"\n}"
  },
  "d51ee7693ecb39fead86107d": {
   "completion_tokens": 769,
@@ -335,6 +447,13 @@
   "seconds": 64.71,
   "text": "{\n  \"root_cause\": {\n    \"function\": \"billing.api.make_invoice\",\n    \"explanation\": \"The error occurs because the `line_total` function expects an integer as the second argument, but the `make_invoice` function returns a list containing a single float value.\"\n  },\n  \"edits\": [\n    {\n      \"path\": \"tests/test_invoice.py:5\",\n      \"search\": \"assert make_invoice({\\\"A1\\\": 2.5}, [\\\"A1\\\", 2]) == [5.0]\",\n      \"replace\": \"assert make_invoice({\\\"A1\\\": 2.5}, [(\" },{ \"path\": \"billing/api.py:10\",\n      \"search\": \"return [line_total(pricer, sku, qty) for sku, qty in items]\",\n      \"replace\": \"return [line_total(pricer, sku, qty) for sku, qty in items if sku.lower() == 'a1']\"\n    },\n    {\n      \"path\": \"billing/api.py:10\",\n      \"search\": \"return [line_total(pricer, sku, qty) for sku, qty in items]\",\n      \"replace\": \"return [line_total(pricer, sku, qty) for sku, qty in items if sku.lower() == 'a1']\"\n    },\n    {\n      \"path\": \"billing/invoice.py:5\",\n      \"search\": \"return round(pricer.unit_price(sku) * qty, 2)\",\n      \"replace\": \"return round(pricer.unit_price(sku) * qty, 2) if sku.lower() == 'a1' else None\"\n    },\n    {\n      \"path\": \"billing/catalog.py:5\",\n      \"search\": \"def __init__(self, prices):\",\n      \"replace\": \"def __init__(self, prices): self.prices = prices\"\n    },\n    {\n      \"path\": \"billing/pricer.py:5\",\n      \"search\": \"def __init__(self, catalog):\",\n      \"replace\": \"def __init__(self, catalog): self.prices = catalog.prices\"\n    },\n    {\n      \"path\": \"billing/catalog.py:8\",\n      \"search\": \"def lookup(self, sku):\",\n      \"replace\": \"def lookup(self, sku): return self.prices.lookup(sku.lower()) if sku.lower() in self.prices else None\"\n    },\n    {\n      \"path\": \"billing/pricer.py:8\",\n      \"search\": \"def unit_price(self, sku):\",\n      \"replace\": \"def unit_price(self, sku): return self.prices.lookup(sku.lower()) if sku.lower() in self.prices else None\"\n    },\n    {\n      \"path\": \"tests/test_invoice.test_invoice_lowercase_sku:8\",\n      \"search\": \"return [line_total(pricer, sku, qty) for sku, qty in items]\",\n      \"replace\": \"return [line_total(pricer, sku, qty) for sku, qty in items if sku.lower() == 'a1']\"\n    },\n    {\n      \"path\": \"billing/api.py:10\",\n      \"search\": \"return [line_total(pricer, sku, qty) for sku, qty in items]\",\n      \"replace\": \"return [line_total(pricer, sku, qty) for sku, qty in items if sku.lower() == 'a1']\"\n    },\n    {\n      \"path\": \"billing/invoice.py:5\",\n      \"search\": \"return round(pricer.unit_price(sku) * qty, 2)\",\n      \"replace\": \"return round(pricer.unit_price(sku) * qty, 2) if sku.lower() == 'a1' else None\"\n    },\n    {\n      \"path\": \"billing/catalog.py:5\",\n      \"search\": \"def __init__(self, prices):\",\n      \"replace\": \"def __init__(self, prices): self.prices = prices\"\n    },\n    {\n      \"path\": \"billing/pricer.py:5\",\n      \"search\": \"def __init__(self, catalog):\",\n      \"replace\": \"def __init__(self, catalog): self.prices = catalog.prices\"\n    },\n    {\n      \"path\": \"billing/catalog.py:8\",\n      \"search\": \"def lookup(self, sku):\",\n      \"replace\": \"def lookup(self, sku): return self.prices.lookup(sku.lower()) if sku.lower() in self.prices else None\"\n    },\n    {\n      \"path\": \"billing/pricer.py:8\",\n      \"search\": \"def unit_price(self, sku):\",\n      \"replace\": \"def unit_price(self, sku): return self.prices.lookup(sku.lower()) if sku.lower() in self.prices else None\"\n    },\n    {\n      \"path\": \"billing/api.py:10\",\n      \"search\": \"return [line_total(pricer, sku, qty) for sku, qty in items]\",\n      \"replace\": \"return [line_total(pricer, sku, qty) for sku, qty in items if sku.lower() == 'a1']\"\n    },\n    {\n      \"path\": \"billing/invoice.py:5\",\n      \"search\": \"return round(pricer.unit_price(sku) * qty, 2)\",\n      \"replace\": \"return round(pricer.unit_price(sku) * qty, 2) if sku.lower() == 'a1' else None\"\n    },\n    {\n      \"path\": \"billing/catalog.py:5\",\n      \"search\": \"def __init__(self, prices):\",\n      \"replace\": \"def __init__(self, prices): self.prices = prices\"\n    },\n    {\n      \"path\": \"billing/pricer.py:5\",\n      \"search\": \"def __init__(self, catalog):\",\n      \"replace\": \"def __init__(self, catalog): self.prices = catalog.prices\"\n    },\n    {\n      \"path\": \"billing/catalog.py:8\",\n      \"search\": \"def lookup(self, sku):\",\n      \"replace\": \"def lookup(self, sku): return self.prices.lookup(sku.lower()) if sku.lower() in self.prices else None\"\n    },\n    {\n      \"path\": \"billing/pricer.py:8\",\n      \"search\": \"def unit_price(self, sku):\",\n      \"replace\": \"def unit_price(self, sku): return self.prices.lookup(sku.lower()) if sku.lower() in self.prices else None\"\n    },\n    {\n      \"path\": \"billing/api.py:10\",\n      \"search\": \"return [line_total(pricer, sku, qty) for sku, qty in items]\",\n      \"replace\": \"return [line_total(pricer, sku, qty) for sku, qty in items if sku.lower() == 'a1']\"\n    },\n    {\n      \"path\": \"billing/invoice.py:5\",\n      \"search\": \"return round(pricer.unit_price(sku) * qty, 2)\",\n      \"replace\": \"return round(pricer.unit_price(sku) * qty, 2) if sku.lower() == 'a1' else None\"\n    },\n    {\n      \"path\": \"billing/catalog.py:5\",\n      \"search\": \"def __init__(self, prices):\",\n      \"replace\": \"def __init__(self, prices): self.prices = prices\"\n    },\n    {\n      \"path\": \"billing/pricer.py:5\",\n      \"search\": \"def __init__(self, catalog):\",\n      \"replace\": \"def __init__(self, catalog): self.prices = catalog.prices\"\n    },\n    {\n      \"path\": \"billing/catalog.py:8\",\n      \"search\": \"def lookup(self, sku):\",\n      \"replace\": \"def lookup(self, sku): return self.prices.lookup(sku.lower()) if sku.lower() in self.prices else None\"\n    },\n    {\n      \"path\": \"billing/pricer.py:8\",\n      \"search\": \"def unit_price(self, sku):\",\n      \"replace\": \"def unit_price(self, sku): return self.prices.lookup(sku.lower()) if sku.lower() in self.prices else None\"\n    },\n    {\n      \"path\": \"billing/api.py:10\",\n      \"search\": \"return [line_total(pricer, sku, qty) for sku, qty in items]\",\n      \"replace\": \"return [line_total(pricer, sku, qty) for sku, qty in items if sku.lower() == 'a1']\"\n    },\n    {\n      \"path\": \"billing/invoice.py:5\",\n      \"search\": \"return round(pricer.unit_price(sku) * qty, 2)\",\n      \"replace\": \"return round(pricer.unit_price(sku) * qty, 2) if sku.lower() == 'a1' else None\"\n    },\n    {\n      \"path\": \"billing/catalog.py:5\",\n      \"search\": \"def __init__(self, prices):\",\n      \"replace\": \"def __init__(self, prices): self.prices = prices\"\n    },\n    {\n      \"path\": \"billing/pricer.py:5\",\n      \"search\": \"def __init__(self, catalog):\",\n      \"replace\": \"def __init__(self, catalog): self.prices = catalog.prices\"\n    },\n    {\n      \"path\": \"billing/catalog.py:8\",\n      \"search\": \"def lookup(self, sku):\",\n      \"replace\": \"def lookup(self, sku): return self.prices.lookup(sku.lower()) if sku.lower() in self.prices else None\"\n    },\n    {\n      \"path\": \"billing/pricer.py:8\",\n      \"search\": \"def unit_price(self, sku):\",\n      \"replace\": \"def unit_price(self, sku): return self.prices.lookup(sku.lower()) if sku.lower() in self.prices else None\"\n    },\n    {\n      \"path\": \"billing/api.py:10\",\n      \"search\": \"return [line_total(pricer, sku, qty) for sku, qty in items]\",\n      \"replace\": \"return [line_total(pricer, sku, qty) for sku, qty in items if sku.lower() == 'a1']\"\n    },\n    {\n      \"path\": \"billing/invoice.py:5\",\n      \"search\": \"return round(pricer.unit_price(sku) * qty, 2)\",\n      \"replace\": \"return round(pricer.unit_price(sku) * qty, 2) if sku.lower() == 'a1' else None\"\n    },\n    {\n      \"path\": \"billing/catalog.py:5\",\n      \"search\": \"def __init__(self, prices):\",\n      \"replace\": \"def __init__(self, prices): self.prices = prices\"\n    },\n    {\n      \"path\": \"billing/pricer.py:5\",\n      \"search\": \"def __init__(self, catalog):\",\n      \"replace\": \"def __init__(self, catalog): self.prices = catalog.prices\"\n    },\n    {\n      \"path\": \"billing/catalog.py:8\",\n      \"search\": \"def lookup(self, sku):\",\n      \"replace\": \"def lookup(self, sku): return self.prices.lookup(sku.lower()) if sku.lower() in self.prices else None\"\n    },\n    {\n      \"path\": \"billing/pricer.py:8\",\n      \"search\": \"def unit_price(self, sku):\",\n      \"replace\": \"def unit_price(self, sku): return self.prices.lookup(sku.lower()) if sku.lower() in self.prices else None\"\n    },\n    {\n      \"path\": \"billing/api.py:10\",\n      \"search\": \"return [line_total(pricer, sku, qty) for sku, qty in items]\",\n      \"replace\": \"return [line_total(pricer, sku, qty) for sku, qty in items if sku.lower() == 'a1']\"\n    },\n    {\n      \"path\": \"billing/invoice.py:5\",\n      \"search\": \"return round(pricer.unit_price(sku) * qty, 2)\",\n      \"replace\": \"return round(pricer.unit_price(sku) * qty, 2) if sku.lower() == 'a1' else None\"\n    },\n    {\n      \"path\": \"billing/catalog.py:5\",\n      \"search\": \"def __init__(self, prices):\",\n      \"replace\": \"def __init__(self, prices): self.prices = prices\"\n    },\n    {\n      \"path\": \"billing/pricer.py:5\",\n      \"search\": \"def __init__(self, catalog):\",\n      \"replace\": \"def __init__(self, catalog): self.prices = catalog.prices\"\n    },\n    {\n      \"path\": \"billing/catalog.py:8\",\n      \"search\": \"def lookup(self, sku):\",\n      \"replace\": \"def lookup(self, sku): return self.prices.lookup(sku.lower()) if sku.lower() in self.prices else None\"\n    },\n    {\n      \"path\": \"billing/pricer.py:8\",\n      \"search\": \"def unit_price(self, sku):\",\n      \"replace\": \"def unit_price(self, sku): return self.prices.lookup(sku.lower()) if sku.lower() in self.prices else None\"\n    },\n    {\n      \"path\": \"billing/api.py:10\",\n      \"search\": \"return [line_total(pricer, sku, qty) for sku, qty in items]\",\n      \"replace\": \"return [line_total(pricer, sku, qty) for sku, qty in items if sku.lower() == 'a1']\"\n    },\n    {\n      \"path\": \"billing/invoice.py:5\",\n      \"search\": \"return round(pricer.unit_price(sku) * qty, 2)\",\n      \"replace\": \"return round(pricer.unit_price(sku) * qty, 2) if sku.lower() == 'a1' else None\"\n    },\n    {\n      \"path\": \"billing/catalog.py:5\",\n      \"search\": \"def __init__(self, prices):\",\n      \"replace\": \"def __init__(self, prices): self.prices = prices\"\n    },\n    {\n      \"path\": \"billing/pricer.py:5\",\n      \"search\": \"def __init__(self, catalog):\",\n      \"replace\": \"def __init__(self, catalog): self.prices = catalog.prices\"\n    },\n    {\n      \"path\": \"billing/catalog.py:8\",\n      \"search\": \"def lookup(self, sku):\",\n      \"replace\": \"def lookup(self, sku): return self.prices.lookup(sku.lower()) if sku.lower() in self.prices else None\"\n    },\n    {\n      \"path\": \"billing/pricer.py:8\",\n      \"search\": \"def unit_price(self, sku):\",\n      \"replace\": \"def unit_price(self, sku): return self.prices.lookup(sku.lower()) if sku.lower() in self.prices else None\"\n    },\n    {\n      \"path\": \"billing/api.py:10\",\n      \"search\": \"return [line_total(pricer, sku, qty) for sku, qty in items]\",\n      \"replace\": \"return [line_total(pricer, sku, qty) for sku, qty in items if sku.lower() == 'a1']\"\n    },\n    {\n      \"path\": \"billing/invoice.py:5\",\n      \"search\": \"return round(pricer.unit_price(sku) * qty, 2)\",\n      \"replace\": \"return round(pricer.unit_price(sku) * qty, 2) if sku.lower() == 'a1' else None\"\n    },\n    {\n      \"path\": \"billing/catalog.py:5\",\n      \"search\": \"def __init__(self, prices):\",\n      \"replace\": \"def __init__(self, prices): self.prices = prices\"\n    },\n    {\n      \"path\": \"billing/pricer.py:5\",\n      \"search\": \"def __init__(self, catalog):\",\n      \"replace\": \"def __init__(self, catalog): self.prices = catalog.prices\"\n    },\n    {\n      \"path\": \"billing/catalog.py:8\",\n      \"search\": \"def lookup(self, sku):\",\n      \"replace\": \"def lookup(self, sku): return self.prices.lookup(sku.lower()) if sku.lower() in self.prices else None\"\n    },\n    {\n      \"path\": \"billing/pricer.py:8\",\n      \"search\": \"def unit_price(self, sku):\",\n      \"replace\": \"def unit_price(self, sku): return self.prices.lookup(sku.lower()) if sku.lower() in self.prices else None\"\n    },\n    {\n      \"path\": \"billing/api.py:10\",\n      \"search\": \"return [line_total(pricer, sku, qty) for sku, qty in items]\",\n      \"replace\": \"return [line_total(pricer, sku, qty) for sku, qty in items if sku.lower() == 'a1']\"\n    },\n    {\n      \"path\": \"billing/invoice.py:5\",\n      \"search\": \"return round(pricer.unit_price(sku) * qty, 2)\",\n      \"replace\": \"return round(pricer.unit_price(sku) * qty, 2) if sku.lower() == 'a1' else None\"\n    },\n    {\n      \"path\": \"billing/catalog.py:5\",\n      \"search\": \"def __init__(self, prices):\",\n      \"replace\": \"def __init__(self, prices): self.prices = prices\"\n    },\n    {\n      \"path\": \"billing/pricer.py:5\",\n      \"search\": \"def __init__(self, catalog):\",\n      \"replace\": \"def __init__(self, catalog): self.prices = catalog.prices\"\n    },\n    {\n      \"path\": \"billing/catalog.py:8\",\n      \"search\": \"def lookup(self, sku):\",\n      \"replace\": \"def lookup(self, sku): return self.prices.lookup(sku.lower()) if sku.lower() in self.prices else None\"\n    },\n    {\n      \"path\": \"billing/pricer.py:8\",\n      \"search\": \"def unit_price(self, sku):\",\n      \"replace\": \"def unit_price(self, sku): return self.prices.lookup(sku.lower()) if sku.lower() in self.prices else None\"\n    },\n    {\n      \"path\": \"billing/api.py:10\",\n      \"search\": \"return [line_total(pricer, sku, qty) for sku, qty in items]\",\n      \"replace\": \"return [line_total(pricer, sku, qty) for sku, qty in items if sku.lower() == 'a1']\"\n    },\n    {\n      \"path\": \"billing/invoice.py:5\",\n      \"search\": \"return round(pricer.unit_price(sku) * qty, 2)\",\n      \"replace\": \"return round(pricer.unit_price(sku) * qty, 2) if sku.lower() == 'a1' else None\"\n    },\n    {\n      \"path\": \"billing/catalog.py:5\",\n      \"search\": \"def __init__(self, prices):\",\n      \"replace\": \"def __init__(self, prices): self.prices = prices\"\n    },\n    {\n      \"path\": \"billing/pricer.py:5\",\n      \"search\": \"def __init__(self, catalog):\",\n      \"replace\": \"def __init__(self, catalog): self.prices = catalog.prices\"\n    },\n    {\n      \"path\": \"billing/catalog.py:8\",\n"
  },
+ "d8ffed76d987eb99368c833f": {
+  "completion_tokens": 62,
+  "model": "qwen2.5:1.5b",
+  "prompt_tokens": 415,
+  "seconds": 2.53,
+  "text": "{\n  \"why\": \"The function `app.rules.threshold_for` is called on line 7, and it returns `None` because `kind == \",\"lines\": [\n    6,\n    7,\n    8\n  ],\n  \"choice\": \"A\"\n}"
+ },
  "dad2aa0f37119ccd3f9c89b6": {
   "completion_tokens": 4096,
   "model": "qwen2.5:1.5b",
@@ -348,6 +467,13 @@
   "prompt_tokens": 884,
   "seconds": 118.55,
   "text": "{\n  \"root_cause\": {\n    \"function\": \"billing/catalog.py:Catalog.lookup\",\n    \"explanation\": \"The Catalog lookup function is case-sensitive and fails to retrieve the price because it does not normalize the input SKU. The SKU must be converted to uppercase before looking it up in the prices dictionary to match the stored keys. If the key is missing, using .get() prevents a KeyError and returns None, which is acceptable if the price is truly missing, but here we assume the key exists and needs normalization for lookup success. We use .get() to safely handle potential missing keys while applying the necessary case conversion.\"\n  },\n  \"edits\": [\n    {\n      \"path\": \"billing/catalog.py\",\n      \"search\": \"    def lookup(self, sku):\\n        ...\",\n      \"replace\": \"    def lookup(self, sku):\\n        return self.prices.get(sku.upper())\"\n    }\n  ]\n}"
+ },
+ "db05eb4ca2ad81589761c7dd": {
+  "completion_tokens": 75,
+  "model": "qwen2.5:1.5b",
+  "prompt_tokens": 336,
+  "seconds": 7.96,
+  "text": "{\n  \"why\": \"The function `apply_rate` expects `rate` to be a float or integer, but it is passed `None` when `rate` is None. This causes a TypeError because `None` is not an instance of `int` or `float`.\",\n  \"lines\": [11],\n  \"choice\": \"B\"\n}"
  },
  "dceb3e0224a129481b4bd2bd": {
   "completion_tokens": 47,
@@ -376,6 +502,13 @@
   "prompt_tokens": 1051,
   "seconds": 113.56,
   "text": "{\n  \"root_cause\": {\n    \"function\": \"report/money.currency_of\",\n    \"explanation\": \"The currency symbol '\u20ac' used in the failing test case is not included in the `symbols` dictionary within `currency_of`. This causes the function to return `None` for Euro amounts, and this `None` value propagates up to become a key in the totals dictionary, leading to an AttributeError when `format_line` attempts to call `.lower()` on it. The fix is to add Euro support to the currency mapping.\"\n  },\n  \"edits\": [\n    {\n      \"path\": \"report/money.py\",\n      \"search\": \"def currency_of(amount):\\n    symbols = {\\\"$\\\": \\\"USD\\\", \\\"\u00a3\\\": \\\"GBP\\\"}\\n    return symbols.get(amount[0])\",\n      \"replace\": \"def currency_of(amount):\\n    symbols = {\\\"$\\\": \\\"USD\\\", \\\"\u00a3\\\": \\\"GBP\\\", \\\"\u20ac\\\": \\\"EUR\\\"}\\n    return symbols.get(amount[0])\"\n    }\n  ]\n}"
+ },
+ "f1883d7194b80857ef7516be": {
+  "completion_tokens": 959,
+  "model": "gemma4:e4b",
+  "prompt_tokens": 470,
+  "seconds": 38.91,
+  "text": "{\"why\": \"The wrong value (the None key) is present in the 'totals' dictionary that is passed into report.render.render_totals, meaning the calling function (report.pipeline.build_report) provided flawed input data.\", \"lines\": [5, 6], \"choice\": \"A\"}"
  },
  "f989ebe9547bf6e0d89c9744": {
   "completion_tokens": 158,
