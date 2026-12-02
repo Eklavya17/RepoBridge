@@ -34,7 +34,7 @@ Configs live in `testing/baselines/`, one YAML per run.
 
 | Area | Benchmarks | Baselines (`testing/prior_work/`) | What counts as verified |
 |---|---|---|---|
-| Debugging / vulnerabilities | SWE-bench Verified / Pro, RepoDebug, selected vulnerability cases | ARISE, RepoAudit, SWE-agent, OpenHands, TraceCoder, PracRepair | Reproduced, then fixed, regression tests pass |
+| Debugging / vulnerabilities | SWE-bench Lite, SWE-Bench Pro V2, LocBench / MULocBench, RepoDebug (Python part), our failure cases; see §6 | ARISE, RepoAudit, SWE-agent, OpenHands, TraceCoder, PracRepair | Reproduced, then fixed, regression tests pass, **and** the root-cause function changed (§6.4) |
 | Optimization | SWE-fficiency (primary), SWE-Perf, FormulaCode | PerfAgent, ACCLAIM | Speed-up beyond noise, correctness tests pass |
 | Concurrency | Spaghetti Bench (Kafka bugs), SCTBench, ConVul, RaceBench | ConFixAgent, Fray workflow, REINS | Interleaving reproduced, then gone after the fix |
 
@@ -47,3 +47,97 @@ Configs live in `testing/baselines/`, one YAML per run.
 5. Full RepoBridge with scouts and fusion.
 
 Models are local open-weight models through Ollama (Qwen3-Coder, Devstral). Results where the fault location was supplied are reported separately from autonomous localization.
+
+## 6. Debugging benchmarks after the fixtures (checked 2026-12-01)
+
+The midterm (slide 8) names SWE-Bench Pro V2 and RepoDebug. Both numbers on the slide are correct. Neither benchmark, on its own, tests our main claim: finding a root cause that sits far from the crash site. This section adds benchmarks that do, and states what each one can and cannot show.
+
+### 6.1 What was checked
+
+| Benchmark | Size | Checked facts | Limits for us |
+|---|---|---|---|
+| SWE-Bench Pro V2 | 642 tasks, 11 repos (+ HARD-51 subset) | 89 invalid tasks dropped from the 731 public ones; on Hugging Face as `ScaleAI/SWE-bench_Pro` (default config = V2) | Nearly saturated at the frontier (Claude Opus 5: 638/642). Still separates small models. Python, Go, JS/TS; our graph is Python-only. One Docker image per task |
+| RepoDebug | 22 bug subtypes, 8 languages, 63 repos (17 in test) | EMNLP Findings 2025; tasks are bug identification, localization, repair; repos created after 2022 | Bugs are injected (syntax, logic, reference, several at once), not real. Only the Python part is usable now. Not yet checked whether repair is scored by running tests |
+| SWE-bench Lite | 300 tasks, 11 Python repos | ARISE reports 22.0% Pass@1 vs SWE-agent 17.3%, Function Recall@1 43.0 → 60.0, with Qwen2.5-Coder-32B | Needed for any "vs ARISE" claim; ARISE does not report on Pro |
+| Loc-Bench (LocAgent) / MULocBench | 560 / 1,100 issues | Localization at file, class, function level. Best Acc@5 on MULocBench is 35.2% (file), against 60%+ on Lite and Loc-Bench | Localization only, no repair. Needs no execution, so it runs without Docker |
+| DistDebug-Bench | 120 incidents, 11 distributed systems | Human-labelled root-cause regions; only 12 fixes are at the crash site, 27 cross a component boundary (another version of the paper says 13 / 26) | Closest match to our claim. Languages not yet checked |
+| SWE-bench-Live | 1,319 tasks, 93 repos, issues from 2024 on | Best reported: OpenHands + Claude 3.7 Sonnet at 19.25% | Use a small slice as a contamination check |
+| BugsInPy | 493 bugs, 17 Python projects | About 337 reproduce in a later study | Runs per bug in a virtual environment, no Docker. Old enough that models may have seen it |
+| SEC-bench / CyberGym | 200 vulns, 29 projects / 1,507, 188 projects | PoC + patch; best agent 18% on SEC-bench | Mode B, later. Mostly C/C++; needs new ingestion |
+
+RepoAudit is compared on its own setup (15 systems averaging 251K LoC; null-pointer, memory-leak, use-after-free), re-implemented in Python as planned. None of the benchmarks above replaces that comparison.
+
+### 6.2 Order of runs
+
+1. **Now, no Docker.** Our fixtures with root-cause scoring (§6.4), and Loc-Bench / MULocBench localization, C0 vs C2: Acc@k at file and function level, tokens, latency.
+2. **SWE-bench Lite** with Docker: SWE-agent (B0), ARISE (B1), RepoBridge, all with the **same local model**. Start with a 20-task pilot (§6.3).
+3. **SWE-Bench Pro V2** and HARD-51, Python tasks first, same models.
+4. **Distance strata** (§6.5) over Lite and Pro, with DistDebug-Bench as an outside check.
+5. **SWE-bench-Live** slice for contamination; **RepoDebug** Python part for breadth.
+6. **Own failure cases** (§7), reported as a separate diagnostic set.
+
+### 6.3 Running small local models on the same benchmarks
+
+Every system gets the same model, prompt budget and step limit. This makes the comparison fair, but it is not ARISE's setting (Qwen2.5-Coder-32B), so our numbers are never placed next to its published 22.0%.
+
+Risk: a floor effect. If the small models resolve almost nothing, every system scores near zero and the comparison shows nothing. In the first fixture run (§8), `qwen2.5:1.5b` did not resolve a single fixture; every resolved run came from the `gemma4:e4b` escalation. Mitigations:
+
+- Run the 20-task Lite pilot before committing to a full run.
+- Report localization (function Recall@k, root cause in context) next to resolved rate. Localization still separates systems when repair fails.
+- If the pilot is all zeros, use a hosted larger model through the OpenAI-compatible client for the repair step only, and say so.
+
+Docker constraints on this machine (checked 2026-12-01): the `docker` command was not found, and C: has 45 GB free. The SWE-bench harness asks for about 120 GB. Either move Docker's disk image to another drive or build and delete images in batches.
+
+### 6.4 Scoring: resolved is not enough
+
+A None guard at the crash site makes the failing test pass while the real defect stays. So every debugging run reports:
+
+- `resolved`: target test passes, no new failures.
+- `root_cause_named`: the model's stated root-cause function matches ground truth.
+- `root_cause_touched`: the patch changes the root-cause function.
+- `crash_site_only`: the patch changes the crash site and not the root cause.
+
+For benchmarks, ground truth for "root cause" is the set of functions changed by the gold patch. Implemented in `src/repobridge/evaluation/end_to_end.py`. An outside study of 243 agent trajectories (arXiv 2605.12270) found agents tend to patch the crash site, which supports scoring this separately.
+
+### 6.5 Distance strata
+
+For each task, measure graph distance (calls) between the traceback frames and the gold-patch functions, then report every metric per stratum: distance 0 (fix at crash site), 1–2, 3+, and "no traceback". This is where per-kind dilution measurement (N5) shows up: if RepoBridge helps, the gap over baselines should grow with distance. Needs a tagger that runs our graph over each task's repo at its base commit.
+
+## 7. Own cases where current systems fail
+
+Cases built so that baselines fail invite a cherry-picking objection. Rules:
+
+1. **Start from real failures.** Run SWE-agent and ARISE on the Lite subset, collect failures, and sort them by type: crash-site patch, root cause several calls away, wrong sibling branch, misleading error message, method resolved on the wrong object. Each case cites the real task(s) it copies.
+2. **Freeze before running RepoBridge.** Write the repo, `ground_truth.toml` (`[task]`, `[root_cause]`, `[fix]`, `required_entities`) and commit it before any RepoBridge run on it.
+3. **Run every system on every case** and report all results, including cases where RepoBridge fails.
+4. **Report as a diagnostic set**, next to the benchmark results, never instead of them.
+5. **Verify each case**: the target test fails with the recorded error, and the recorded fix makes every test pass (`tests/unit/test_end_to_end.py` does this for every fixture).
+
+The six current fixtures (`cross_file_none`, `deep_chain_none`, `sibling_branch_none`, `off_by_one_page`, `method_on_object`, `misleading_keyerror`) were written before rule 1 existed. They count as development fixtures, not as the diagnostic set.
+
+## 8. Evidence so far: fixture run (partial, 2026-12-01)
+
+Command: `run_end_to_end.py --record tests/cassettes/e2e_fixtures.json`. Model ladder `qwen2.5:1.5b` → `gemma4:e4b`, temperature 0. 22 of 24 rows done when written; `sibling_branch_none` at `frac:0.4` was still running.
+
+Budget 6000 tokens:
+
+| Fixture | C2 root cause in pack | C2 resolved | C2 root cause touched | C0 root cause in pack | C0 resolved | C0 root cause touched |
+|---|---|---|---|---|---|---|
+| cross_file_none | Y | Y | Y | Y | Y | n |
+| deep_chain_none | Y | Y | n | Y | Y | n |
+| method_on_object | **n** | n | n | Y | Y | n |
+| misleading_keyerror | Y | Y | n | Y | Y | n |
+| off_by_one_page | **n** | n | n | Y | Y | Y |
+| sibling_branch_none | Y | Y | Y | Y | Y | Y |
+| **Total** | 4/6 | 4/6 | 2/6 | 6/6 | 6/6 | 2/6 |
+
+Budget 0.4 × repo tokens (first five fixtures): C2 resolved 2/5, C0 resolved 1/5. Root cause touched: 0/5 for both.
+
+What this shows, with one model and six tiny fixtures:
+
+- **Resolved overstates fixes.** At budget 6000, 10 of 12 runs resolved, but only 4 changed the root-cause function. Most passing patches were crash-site fixes.
+- **Stage C misses root causes that are not in the traceback.** In `method_on_object` and `off_by_one_page` the root-cause function never appears in a frame, and expansion from the crash site did not reach it. C0 found it because the repo is small enough for whole files to fit. This must be fixed before we claim C2 beats C0.
+- **The small model alone solves nothing.** Every resolved run came from the escalation to `gemma4:e4b`.
+- On these repos C0 at 6000 tokens fits nearly the whole repo, so it is not a test of retrieval at scale. The `frac:0.4` budget is the closer test, and there both systems mostly fail.
+
+Not shown: anything about real repositories, other models, or variance (one seed).
