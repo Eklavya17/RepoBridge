@@ -11,6 +11,10 @@ What is extracted (all ``provenance = static``):
   lookup along in-repo base classes. Calls the analysis cannot pin down (callable parameters,
   methods on local values, external libraries) are kept as ``unresolved:<as written>`` with a
   ``reason``. Calls to Python builtins are skipped and only counted.
+- Method calls on values whose type is not tracked (``pricer.unit_price()``) are matched by
+  name when exactly one in-repo class defines that method and the name is not also a method
+  of a builtin type. These edges carry ``via = unique_method_name``; ``name_match=False``
+  turns this off.
 - ``TESTS``: test -> non-test entity that the test calls directly.
 
 Intra-procedural def-use is not stored as edges. ``graph/slicing.py`` computes it on demand.
@@ -55,6 +59,13 @@ SKIP_DIRS = frozenset(
     }
 )
 BUILTINS = frozenset(dir(builtins))
+# Method names that builtin types and common stdlib objects also have. A call like
+# ``x.get(...)`` is never matched to an in-repo method by name alone: ``x`` is too often a dict.
+_BUILTIN_TYPE_ATTRS = frozenset(
+    name
+    for t in (object, dict, list, set, frozenset, str, bytes, tuple, int, float, type)
+    for name in dir(t)
+) | frozenset({"read", "write", "close", "open", "run", "start", "stop", "send", "recv"})
 _DEFS = (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)
 _FUNCS = (ast.FunctionDef, ast.AsyncFunctionDef)
 
@@ -249,6 +260,19 @@ class _Repo:
             if parent is not None and parent.kind is EntityKind.CLASS:
                 self.methods.setdefault(d.parent, {})[d.qualname.rsplit(".", 1)[-1]] = d.qualname
         self.bases: dict[str, list[str]] = {}
+        # method name -> every in-repo method with that name (for unique-name matching)
+        self.method_names: dict[str, list[str]] = {}
+        for methods in self.methods.values():
+            for name, qn in methods.items():
+                self.method_names.setdefault(name, []).append(qn)
+
+    def unique_method(self, name: str) -> str | None:
+        """The one in-repo method called ``name``, if exactly one class defines it and the name
+        is not also a builtin-type method or a dunder."""
+        if name.startswith("__") or name in _BUILTIN_TYPE_ATTRS:
+            return None
+        hits = self.method_names.get(name, [])
+        return hits[0] if len(hits) == 1 else None
 
     def known(self, qn: str) -> bool:
         return qn in self.defs or qn in self.modules
@@ -362,8 +386,9 @@ def _walk_no_defs(node: ast.AST):
 
 
 class _CallCollector:
-    def __init__(self, repo: _Repo, mod: _Module, emit) -> None:
+    def __init__(self, repo: _Repo, mod: _Module, emit, name_match: bool = True) -> None:
         self.repo, self.mod, self.emit = repo, mod, emit
+        self.name_match = name_match
         self.builtin_calls = 0
 
     # ----------------------------------------------------------------- name resolution
@@ -391,6 +416,22 @@ class _CallCollector:
         return _UNKNOWN, name
 
     def resolve_call(
+        self, func: ast.AST, scopes: list[_Scope], cls: str | None, self_name: str | None
+    ) -> tuple[str, str, dict[str, Any]]:
+        status, target, attrs = self._resolve_call_exact(func, scopes, cls, self_name)
+        # Method on a value whose type is not tracked (``pricer.unit_price()``,
+        # ``self.catalog.lookup()``): match by name when exactly one in-repo class defines it.
+        # Marked ``via=unique_method_name`` so analyses can tell it from an exact resolution.
+        if (
+            self.name_match
+            and status in (_DYNAMIC, _UNKNOWN)
+            and isinstance(func, ast.Attribute)
+            and (hit := self.repo.unique_method(func.attr))
+        ):
+            return _RESOLVED, hit, {"via": "unique_method_name", "written": target}
+        return status, target, attrs
+
+    def _resolve_call_exact(
         self, func: ast.AST, scopes: list[_Scope], cls: str | None, self_name: str | None
     ) -> tuple[str, str, dict[str, Any]]:
         written = _render(func)
@@ -487,8 +528,11 @@ class _CallCollector:
 # ============================================================================ entry point
 
 
-def index_repository(root: str | Path, snapshot: str) -> IndexResult:
-    """Parse every Python module under ``root`` into contract records for ``snapshot``."""
+def index_repository(root: str | Path, snapshot: str, name_match: bool = True) -> IndexResult:
+    """Parse every Python module under ``root`` into contract records for ``snapshot``.
+
+    ``name_match=False`` turns off unique-method-name matching (exact resolution only), for
+    ablations."""
     root = Path(root).resolve()
     files, skipped = discover_modules(root)
     modules: list[_Module] = []
@@ -570,7 +614,9 @@ def index_repository(root: str | Path, snapshot: str) -> IndexResult:
     for mod in repo.modules.values():
         for d in mod.defs:
             add(d.parent, d.qualname, Relation.CONTAINS, None)
-    collectors = {m.name: _CallCollector(repo, m, None) for m in repo.modules.values()}
+    collectors = {
+        m.name: _CallCollector(repo, m, None, name_match) for m in repo.modules.values()
+    }
     for mod in repo.modules.values():
         for d in mod.defs:
             if d.kind is not EntityKind.CLASS:
@@ -656,6 +702,9 @@ def index_repository(root: str | Path, snapshot: str) -> IndexResult:
         "edges": len(edge_records),
         "builtin_calls_skipped": builtin_calls,
         "unresolved_edges": sum(not e.resolved for e in edge_records),
+        "name_matched_calls": sum(
+            e.attrs.get("via") == "unique_method_name" for e in edge_records
+        ),
     }
     for k in EntityKind:
         stats[f"kind.{k.value}"] = sum(e.kind is k for e in entities)

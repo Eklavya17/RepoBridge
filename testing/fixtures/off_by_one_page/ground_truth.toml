@@ -1,0 +1,26 @@
+# Wrong value, no crash: pages are 1-based but offset_for() treats them as 0-based, so page 1
+# returns the second page. The traceback contains only the test's assert; everything else
+# has to come from the graph. legacy_paging.py is a correct but unused text-similar decoy.
+
+required_entities = [
+    "tests.test_api.test_first_page",
+    "pager.api.list_users",
+    "pager.service.fetch_page",
+    "pager.pagination.page_slice",
+    "pager.pagination.offset_for",
+]
+
+[task]
+test = "tests.test_api.test_first_page"
+error = "AssertionError"
+crash_site = "tests.test_api.test_first_page"
+
+[root_cause]
+entity = "pager.pagination.offset_for"
+slot = "return"
+property = "off_by_one"
+
+[fix]
+path = "pager/pagination.py"
+search = "return page * size"
+replace = "return (page - 1) * size"

@@ -3,6 +3,8 @@
 import argparse
 import json
 import sys
+import tomllib
+from pathlib import Path
 
 from repobridge.agents.llm import RecordingClient, ReplayClient, make_client
 from repobridge.core import ids
@@ -20,6 +22,12 @@ def cmd_run(args: argparse.Namespace) -> int:
             client = make_client(spec, num_ctx=args.num_ctx)
             clients.append(RecordingClient(client, args.record) if args.record else client)
     snapshot = ids.make_snapshot(args.snapshot) if args.snapshot else None
+    gt_path = (
+        Path(args.ground_truth)
+        if args.ground_truth
+        else Path(args.repo).parent / "ground_truth.toml"
+    )
+    ground_truth = tomllib.loads(gt_path.read_text(encoding="utf-8")) if gt_path.is_file() else None
     record = run_thin_slice(
         args.repo,
         args.test,
@@ -29,6 +37,7 @@ def cmd_run(args: argparse.Namespace) -> int:
         depth=args.depth,
         snapshot=snapshot,
         out_dir=args.out,
+        ground_truth=ground_truth,
     )
     if args.json:
         print(json.dumps(record, indent=1))
@@ -44,6 +53,17 @@ def cmd_run(args: argparse.Namespace) -> int:
             print(f"attempt {a['n']}:  {a['model']}: {a['status']}")
         print(f"root cause: {record.get('root_cause_predicted', '-')}")
         print(f"patched:    {', '.join(record.get('patch_files', [])) or '-'}")
+        if "score" in record:
+            sc = record["score"]
+            where = (
+                "root cause"
+                if sc["root_cause_touched"]
+                else ("crash site only" if sc["crash_site_only"] else "elsewhere")
+            )
+            print(
+                f"score:      root cause named: {'yes' if sc['root_cause_named'] else 'no'}; "
+                f"patch at: {where} ({', '.join(sc['patched_entities']) or '-'})"
+            )
         llm = record.get("llm", {})
         print(
             f"llm:        {llm.get('prompt_tokens', 0)} in / {llm.get('completion_tokens', 0)} out, "
@@ -85,6 +105,10 @@ def add_run_command(sub) -> None:
     g = p.add_mutually_exclusive_group()
     g.add_argument("--record", metavar="CASSETTE", help="save the model reply for replay")
     g.add_argument("--replay", metavar="CASSETTE", help="use a saved reply instead of the model")
+    p.add_argument(
+        "--ground-truth",
+        help="ground_truth.toml to score against (default: next to the repo, if present)",
+    )
     p.add_argument("--json", action="store_true")
     p.set_defaults(func=cmd_run)
 

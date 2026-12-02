@@ -1,4 +1,8 @@
-"""Stage B: the repository graph must reproduce the fixture's ground truth exactly."""
+"""Stage B: the repository graph must reproduce the fixture's ground truth exactly.
+
+The ground truth lists exact static resolution, so these tests index with ``name_match=False``;
+unique-method-name matching is tested on its own at the end of this file.
+"""
 
 import subprocess
 import sys
@@ -28,7 +32,7 @@ def names(entities):
 
 @pytest.fixture(scope="module")
 def result():
-    return index_repository(REPO, SNAP)
+    return index_repository(REPO, SNAP, name_match=False)
 
 
 @pytest.fixture(scope="module")
@@ -73,7 +77,7 @@ def test_counts_and_required_entities(result, graph):
 
 
 def test_indexing_is_deterministic(result):
-    again = index_repository(REPO, SNAP)
+    again = index_repository(REPO, SNAP, name_match=False)
     assert again.entities == result.entities and again.edges == result.edges
 
 
@@ -289,3 +293,59 @@ def test_cli_index_and_query(tmp_path, capsys):
 def test_cli_query_without_index(tmp_path, capsys):
     assert cli.main(["query", "--db", str(tmp_path / "none.sqlite"), "stats"]) == 1
     assert "run `repobridge index" in capsys.readouterr().err
+
+
+# ----------------------------------------------------------- unique-method-name matching
+
+
+def _edges_by_name(res):
+    by_id = {e.entity_id: e.qualified_name for e in res.entities}
+    return {
+        (by_id.get(g.src), by_id.get(g.dst, g.dst)): g
+        for g in res.edges
+        if g.relation is Relation.CALLS
+    }
+
+
+def test_name_match_resolves_method_on_untyped_value():
+    """``PriceEngine(...).quote()`` is not resolved exactly; ``quote`` is defined by one class
+    only, so name matching adds the edge and marks how it was found."""
+    exact = _edges_by_name(index_repository(REPO, SNAP, name_match=False))
+    named = index_repository(REPO, SNAP)
+    edges = _edges_by_name(named)
+    key = ("tests.test_checkout.TestEngine.test_quote", "shop.pricing.PriceEngine.quote")
+    assert key not in exact
+    assert edges[key].resolved and edges[key].attrs["via"] == "unique_method_name"
+    assert named.stats["name_matched_calls"] >= 1
+
+
+def test_name_match_skips_builtin_and_ambiguous_names(tmp_path):
+    (tmp_path / "pkg").mkdir()
+    (tmp_path / "pkg" / "__init__.py").write_text("")
+    (tmp_path / "pkg" / "m.py").write_text(
+        textwrap.dedent(
+            """
+            class A:
+                def get(self, k):
+                    return k
+                def area(self):
+                    return 1
+                def size(self):
+                    return 1
+
+            class B:
+                def size(self):
+                    return 2
+
+            def use(x, d):
+                d.get("k")      # builtin-type name: never matched
+                x.size()        # two classes define size: ambiguous
+                return x.area() # unique: matched
+            """
+        )
+    )
+    res = index_repository(tmp_path, SNAP)
+    edges = _edges_by_name(res)
+    assert ("pkg.m.use", "pkg.m.A.area") in edges
+    assert ("pkg.m.use", "pkg.m.A.get") not in edges
+    assert ("pkg.m.use", "pkg.m.A.size") not in edges and ("pkg.m.use", "pkg.m.B.size") not in edges

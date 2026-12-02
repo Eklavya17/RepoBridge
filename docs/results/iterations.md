@@ -42,6 +42,28 @@ Both runs replay exactly from `tests/cassettes/i1_cross_file_none.json` (checked
 5. A small model gave different answers on two runs at temperature 0, so tests use recorded
    replies.
 
+### I1, second run: all six fixtures (2026-12-01)
+
+Five fixtures added (`deep_chain_none`, `sibling_branch_none`, `off_by_one_page`,
+`method_on_object`, `misleading_keyerror`), each with a recorded fix that the tests check. Runs
+are now scored on root cause (`evaluation/end_to_end.py`): named, touched, or crash site only.
+Ladder `qwen2.5:1.5b` → `gemma4:e4b` on the GPU, two budgets, C2 vs C0. Full table in
+`docs/evaluation.md` §8; replies in `tests/cassettes/e2e_fixtures.json`.
+
+| Budget | C2 root cause in pack | C2 resolved | C2 root cause touched | C0 root cause in pack | C0 resolved | C0 root cause touched |
+|---|---|---|---|---|---|---|
+| 6000 tokens | 4/6 | 4/6 | 2/6 | 6/6 | 6/6 | 2/6 |
+| 0.4 × repo | 4/6 | 2/6 | 0/6 | 0/6 | 1/6 | 0/6 |
+
+1. Resolved overstates fixes: at 6000 tokens 10 of 12 runs pass the tests, 4 change the root cause.
+2. At 6000 tokens the whole repo fits for C0, so C0 wins; at the tight budget C2 keeps the root
+   cause in 4 of 6 packs and C0 in none.
+3. C2 missed the root cause twice: `off_by_one_page` (root cause 4 calls from the test, feeder
+   depth 3) and `method_on_object` (calls through attributes were unresolved).
+4. `qwen2.5:1.5b` resolved nothing alone; every fix came from `gemma4:e4b`.
+
+**Decision:** the two misses are the first I2 tasks.
+
 **Not done: baselines B0 (SWE-agent) and B1 (SWE-agent + ARISE).** SWE-agent runs tasks in
 Docker, which is not installed here, and ARISE's published setup uses a 32B model (about 48 GB
 of GPU memory; this machine has 6 GB). Options: install Docker Desktop and run both with a

@@ -1,0 +1,26 @@
+# Catalog.lookup lower-cases the SKU, so upper-case SKUs return None and line_total crashes.
+# Both hops to the root cause go through attributes (pricer.unit_price, self.catalog.lookup),
+# which the static graph reports as unresolved calls: this fixture measures that blind spot.
+
+required_entities = [
+    "tests.test_invoice.test_invoice_uppercase_sku",
+    "billing.api.make_invoice",
+    "billing.invoice.line_total",
+    "billing.pricer.Pricer.unit_price",
+    "billing.catalog.Catalog.lookup",
+]
+
+[task]
+test = "tests.test_invoice.test_invoice_uppercase_sku"
+error = "TypeError: unsupported operand type(s) for *: 'NoneType' and 'int'"
+crash_site = "billing.invoice.line_total"
+
+[root_cause]
+entity = "billing.catalog.Catalog.lookup"
+slot = "return"
+property = "may_be_none"
+
+[fix]
+path = "billing/catalog.py"
+search = "return self.prices.get(sku.lower())"
+replace = "return self.prices.get(sku)"

@@ -1,0 +1,27 @@
+# currency_of() does not know "€" and returns None. The None is produced in summarize()'s
+# branch, which is no longer on the stack when render.format_line crashes on None.lower().
+# The root cause is NOT in the traceback: it must be found through build_report's callees.
+
+required_entities = [
+    "tests.test_report.test_report_with_euros",
+    "report.pipeline.build_report",
+    "report.pipeline.summarize",
+    "report.money.currency_of",
+    "report.render.render_totals",
+    "report.render.format_line",
+]
+
+[task]
+test = "tests.test_report.test_report_with_euros"
+error = "AttributeError: 'NoneType' object has no attribute 'lower'"
+crash_site = "report.render.format_line"
+
+[root_cause]
+entity = "report.money.currency_of"
+slot = "return"
+property = "may_be_none"
+
+[fix]
+path = "report/money.py"
+search = '"£": "GBP"}'
+replace = '"£": "GBP", "€": "EUR"}'

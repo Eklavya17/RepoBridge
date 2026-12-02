@@ -115,9 +115,9 @@ Cases built so that baselines fail invite a cherry-picking objection. Rules:
 
 The six current fixtures (`cross_file_none`, `deep_chain_none`, `sibling_branch_none`, `off_by_one_page`, `method_on_object`, `misleading_keyerror`) were written before rule 1 existed. They count as development fixtures, not as the diagnostic set.
 
-## 8. Evidence so far: fixture run (partial, 2026-12-01)
+## 8. Evidence so far: fixture run (I1 settings, 2026-12-01)
 
-Command: `run_end_to_end.py --record tests/cassettes/e2e_fixtures.json`. Model ladder `qwen2.5:1.5b` → `gemma4:e4b`, temperature 0. 22 of 24 rows done when written; `sibling_branch_none` at `frac:0.4` was still running.
+Command: `run_end_to_end.py --record tests/cassettes/e2e_fixtures.json`. Model ladder `qwen2.5:1.5b` → `gemma4:e4b`, temperature 0, feeder depth 3, exact call resolution (before name matching). All 24 rows replay from the cassette with `--depth 3 --no-name-match`; `tests/unit/test_end_to_end.py` checks eight of them.
 
 Budget 6000 tokens:
 
@@ -131,7 +131,7 @@ Budget 6000 tokens:
 | sibling_branch_none | Y | Y | Y | Y | Y | Y |
 | **Total** | 4/6 | 4/6 | 2/6 | 6/6 | 6/6 | 2/6 |
 
-Budget 0.4 × repo tokens (first five fixtures): C2 resolved 2/5, C0 resolved 1/5. Root cause touched: 0/5 for both.
+Budget 0.4 × repo tokens: C2 resolved 2/6, C0 resolved 1/6. Root cause in pack: C2 4/6, C0 0/6. Root cause touched: 0/6 for both.
 
 What this shows, with one model and six tiny fixtures:
 

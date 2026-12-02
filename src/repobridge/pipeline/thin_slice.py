@@ -22,6 +22,7 @@ from repobridge.agents.llm import LLMClient, LLMError
 from repobridge.agents.repair import propose_repair
 from repobridge.context.anchors import Failure, parse_traceback
 from repobridge.context.prompt import PromptContext, files_context, graph_context
+from repobridge.evaluation.end_to_end import score_attempt
 from repobridge.graph.store import GraphStore
 from repobridge.graph.traversal import Graph
 from repobridge.ingestion.python_ast import index_repository
@@ -68,7 +69,13 @@ def run_thin_slice(
     snapshot: str | None = None,
     out_dir: str | Path | None = None,
     run_id: str | None = None,
+    ground_truth: dict[str, Any] | None = None,
+    name_match: bool = True,
 ) -> dict[str, Any]:
+    """Run the slice. If ``ground_truth`` is given (a fixture's ``ground_truth.toml``), each
+    attempt is also scored on whether it named and patched the true root cause.
+    ``name_match=False`` builds the graph with exact call resolution only (for ablations and for
+    replaying runs recorded before name matching existed)."""
     ladder = clients if isinstance(clients, list) else [clients]
     repo = Path(repo).resolve()
     started = time.perf_counter()
@@ -85,10 +92,12 @@ def run_thin_slice(
         "test": test,
         "models": [c.model for c in ladder],
         "budget_tokens": budget,
+        "depth": depth,
+        "name_match": name_match,
         "started_at": stamp,
     }
 
-    index = index_repository(repo, snapshot)
+    index = index_repository(repo, snapshot, name_match=name_match)
     store = GraphStore()
     store.save(index)
     graph = Graph(store)
@@ -127,13 +136,23 @@ def run_thin_slice(
     for n, client in enumerate(ladder, start=1):
         attempt = _attempt(repo, test, client, failure, pack, record["before"]["failing"], graph)
         attempt["n"] = n
-        for name, text in attempt.pop("_artifacts").items():
+        produced = attempt.pop("_artifacts")
+        if ground_truth is not None:
+            attempt["score"] = score_attempt(
+                graph,
+                ground_truth,
+                attempt.get("root_cause_predicted", ""),
+                produced.get("patch.diff", "") if "patch_files" in attempt else "",
+            )
+        for name, text in produced.items():
             artifacts[f"attempt{n}-{name}"] = text
         attempts.append(attempt)
         if attempt["resolved"]:
             break
     record["attempts"] = attempts
     final = attempts[-1]
+    if "score" in final:
+        record["score"] = final["score"]
     record.update(
         status=final["status"],
         resolved=final["resolved"],
