@@ -211,11 +211,10 @@ matched before (`evaluation/end_to_end.py`, ":" and "::" now separate names).
 
 1. `diagnosis` moves fixes to the root cause: changed 4/6 vs 1/6, resolved-and-changed 2/6 vs
    1/6. It resolves one fewer, because `none` got a pass from a crash-site guard.
-2. A wrong earlier diagnosis did not pull gemma along. It rejected the planted or wrong
-   diagnosis in 4 of 6 cases (`cross_file_none`, `off_by_one_page` twice, `sibling_branch_none`).
-   In the two cases where it repeated the planted crash site (`deep_chain_none`,
-   `sibling_branch_none`), it patched the same place without any handoff (`none`), so the plant
-   did not change the outcome there.
+2. A wrong earlier diagnosis did not pull gemma along. Gemma was shown a wrong diagnosis 8
+   times (6 planted, 2 real ones from the small model) and rejected it 6 times. The two times it
+   repeated the planted crash site (`deep_chain_none`, `sibling_branch_none`), it patched the
+   same place with no handoff at all (`none`), so the plant did not change the outcome there.
 3. Seeing *any* failed earlier attempt seems to push gemma off the obvious crash site, even when
    that attempt's diagnosis was wrong (`off_by_one_page`, `sibling_branch_none`). So part of the
    gain may come from "an earlier attempt failed" rather than from the diagnosis itself. Not
