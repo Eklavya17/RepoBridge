@@ -126,9 +126,7 @@ import json
 import re
 from pathlib import Path
 
-ANSWER = re.compile(r"LOCATIONS\s*
-.*?file\s*:.*?
-END_LOCATIONS", re.S | re.I)
+ANSWER = re.compile(r"LOCATIONS\s*\n.*?file\s*:.*?\nEND_LOCATIONS", re.S | re.I)
 
 for p in sorted(Path("out").rglob("*.traj")):
     t = json.loads(p.read_text())
