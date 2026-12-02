@@ -9,7 +9,8 @@ that can affect it inside that function:
    what exposes early exits such as ``if not cfg: return None``.
 
 The analysis is flow-insensitive within the function, so it may over-include but should not
-miss a local data dependency. Names that reach a parameter are reported in ``params``. They are
+miss a local data dependency, except through aliases. Changing a variable in place (``x[k] = v``,
+``x.a = v``, ``x.append(v)``) counts as defining it. Names that reach a parameter are reported in ``params``. They are
 the escape points where the value comes from callers (the next frontier for the coordinator).
 """
 
@@ -59,6 +60,28 @@ def _header(stmt: ast.stmt) -> list[ast.AST]:
     return [stmt]
 
 
+def _changed_in_place(stmt: ast.stmt) -> set[str]:
+    """Variables ``stmt`` may change without assigning them: ``x[k] = v``, ``x.a = v``, and
+    ``x.method(...)`` as a statement of its own."""
+    found = [
+        n
+        for n in _walk(_header(stmt))
+        if isinstance(n, ast.Subscript | ast.Attribute) and isinstance(n.ctx, ast.Store | ast.Del)
+    ]
+    if isinstance(stmt, ast.Expr):
+        call = stmt.value.value if isinstance(stmt.value, ast.Await) else stmt.value
+        if isinstance(call, ast.Call) and isinstance(call.func, ast.Attribute):
+            found.append(call.func)
+    names = set()
+    for n in found:
+        base = n
+        while isinstance(base, ast.Subscript | ast.Attribute):
+            base = base.value
+        if isinstance(base, ast.Name):
+            names.add(base.id)
+    return names
+
+
 def _statements(func: ast.AST) -> list[_Stmt]:
     out: list[_Stmt] = []
 
@@ -70,7 +93,7 @@ def _statements(func: ast.AST) -> list[_Stmt]:
             rec = _Stmt(
                 node=s,
                 line=s.lineno,
-                defs={n.id for n in names if isinstance(n.ctx, ast.Store)},
+                defs={n.id for n in names if isinstance(n.ctx, ast.Store)} | _changed_in_place(s),
                 uses={n.id for n in names if isinstance(n.ctx, ast.Load)},
                 parents=parents,
             )

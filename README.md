@@ -27,6 +27,12 @@ RepoBridge studies whether careful **context management** can help LLM agents wi
 
 Try it: `uv run python examples/nlip_handoff.py`.
 
+I1 end-to-end run (local Ollama; add `--escalate-to openai:<model>` to fall back to a GPT model with `OPENAI_API_KEY` set):
+
+```bash
+uv run repobridge run testing/fixtures/cross_file_none/repo --test tests/test_checkout.py::test_checkout_without_discount --model qwen2.5:1.5b --escalate-to gemma4:e4b
+```
+
 ## Setup
 
 ```bash

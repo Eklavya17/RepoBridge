@@ -1,0 +1,27 @@
+# KeyError: 'name' is raised in report.format_row, but the keys were changed earlier by
+# loader.normalize_keys, which title-cases them ("Name"). The error names the reader of the
+# value, not the code that broke it. test_keys_are_stripped currently fails too, for the same
+# reason, and must pass after the fix.
+
+required_entities = [
+    "tests.test_sheets.test_report_lines",
+    "sheets.report.build_report",
+    "sheets.report.format_row",
+    "sheets.loader.read_rows",
+    "sheets.loader.normalize_keys",
+]
+
+[task]
+test = "tests.test_sheets.test_report_lines"
+error = "KeyError: 'name'"
+crash_site = "sheets.report.format_row"
+
+[root_cause]
+entity = "sheets.loader.normalize_keys"
+slot = "return"
+property = "wrong_case"
+
+[fix]
+path = "sheets/loader.py"
+search = "return [k.strip().title() for k in keys]"
+replace = "return [k.strip().lower() for k in keys]"

@@ -3,9 +3,10 @@
 Instead of a fixed-radius neighbourhood, expansion is shaped by what a debugger would follow:
 
 1. **Spine**: the shortest call chain connecting the anchors (failing test -> crash site).
-2. **Feeders**: callees of spine entities, followed up to ``max_depth`` hops. These produce the
-   values the spine consumes, so a root cause far from the crash site is reached even when it
-   is many hops from the test.
+2. **Feeders**: callees of spine entities, followed up to ``max_depth`` hops (default 6). These
+   produce the values the spine consumes, so a root cause far from the crash site is reached
+   even when it is many hops from the test. The bundle's token budget, not the depth, decides
+   how much of this is kept (nearest first).
 3. **Context**: direct callers of spine entities that are not already included (other entry
    points and tests), kept for orientation only.
 
@@ -70,18 +71,34 @@ class Expansion:
 
 
 def _spine(graph: Graph, anchors: list[ProgramEntity], max_chain: int) -> list[str]:
+    """The call chain from the first anchor (the failing test) to the last (the crash site).
+
+    Anchors from a traceback arrive outermost first, so first -> last is the whole failing
+    path. If no such chain exists, fall back to the pair chain that covers the most anchors
+    (shorter on ties)."""
+    if len(anchors) >= 2:
+        chains = graph.call_chains(
+            anchors[0].entity_id, anchors[-1].entity_id, max_depth=max_chain, max_paths=5
+        )
+        if chains:
+            return [e.entity_id for e in chains[0]]
+    anchor_ids = {a.entity_id for a in anchors}
     best: list[ProgramEntity] = []
+    best_key = (0, 0)
     for a, b in permutations(anchors, 2):
         chains = graph.call_chains(a.entity_id, b.entity_id, max_depth=max_chain, max_paths=5)
-        if chains and (not best or len(chains[0]) < len(best)):
-            best = chains[0]
+        if chains:
+            chain = chains[0]
+            key = (len(anchor_ids & {e.entity_id for e in chain}), -len(chain))
+            if not best or key > best_key:
+                best, best_key = chain, key
     return [e.entity_id for e in best]
 
 
 def expand(
     graph: Graph,
     anchors: list[ProgramEntity],
-    max_depth: int = 3,
+    max_depth: int = 6,
     max_nodes: int = 200,
     max_chain: int = 8,
 ) -> Expansion:
@@ -104,8 +121,9 @@ def expand(
     for eid in out.spine:
         add(graph.store.entity(eid), SPINE)
 
-    # Feeders: breadth first over callees of the spine (or of the anchors if no chain exists).
-    roots = out.spine or [a.entity_id for a in anchors]
+    # Feeders: breadth first over callees of the spine and of every anchor, so expansion
+    # continues past anchors that are themselves callees (e.g. traceback frames).
+    roots = list(dict.fromkeys([*out.spine, *(a.entity_id for a in anchors)]))
     frontier = [(eid, 0) for eid in roots]
     while frontier:
         nxt = []

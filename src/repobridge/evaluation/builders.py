@@ -3,8 +3,14 @@
 Every builder has the signature ``build(fixture, budget) -> Pack`` and must respect the budget.
 
 - C0: whole files ranked by BM25 against the error text (a plain agent's keyword search).
+- C0p (C0'): the files named in the traceback first (innermost frame first), then BM25. A plain
+  agent that reads the stack trace; the fair baseline for the graph runs.
 - C1: graph expansion from the anchors, packed naively (whole functions, nearest first).
 - C2: the Stage C bundle builder (`repobridge.context`): expansion + budgeted bundle.
+
+Fair inputs: every run sees the same failure, the failing test plus the output of running it
+(``Fixture.traceback``). Graph runs get their anchors from that traceback, never from the
+ground-truth crash site.
 """
 
 import math
@@ -55,6 +61,29 @@ def build_c0(fx: Fixture, budget: int) -> Pack:
     return pack
 
 
+def build_c0p(fx: Fixture, budget: int) -> Pack:
+    from repobridge.context.anchors import parse_traceback
+
+    pack = Pack("C0p", budget)
+    failure = parse_traceback(fx.traceback, fx.root)
+    first = [f.path for f in reversed(failure.frames) if f.path in fx.files]
+    for path in list(dict.fromkeys(first)) + bm25_rank(fx.query, fx.files):
+        if any(i.ref == FILE_PREFIX + path for i in pack.items):
+            continue
+        src = fx.files[path]
+        pack.add(PackItem(FILE_PREFIX + path, src, count_tokens(src)))
+    return pack
+
+
+def _anchor_names(fx: Fixture) -> list[str]:
+    from repobridge.context.anchors import resolve_anchors
+
+    found = resolve_anchors(
+        fx.graph, names=[fx.ground_truth["task"]["test"]], traceback=fx.traceback
+    )
+    return [e.qualified_name for e in found.entities]
+
+
 # ------------------------------------------------------------------- C1: naive graph expansion
 
 
@@ -63,11 +92,11 @@ def entity_source(fx: Fixture, entity) -> str:
     return "\n".join(lines[entity.span.start_line - 1 : entity.span.end_line])
 
 
-def build_c1(fx: Fixture, budget: int, depth: int = 3) -> Pack:
+def build_c1(fx: Fixture, budget: int, depth: int = 6) -> Pack:
     pack = Pack("C1", budget)
     distance: dict[str, int] = {}
     entities = {}
-    for anchor in fx.anchors:
+    for anchor in _anchor_names(fx):
         start = fx.graph.entity(anchor)
         nodes, edges = fx.graph.ego_graph(anchor, k=depth)
         # Hop distance from this anchor, over the undirected call edges returned.
@@ -98,11 +127,13 @@ def build_c1(fx: Fixture, budget: int, depth: int = 3) -> Pack:
 # ------------------------------------------------------------------------ C2: Stage C bundle
 
 
-def build_c2(fx: Fixture, budget: int, depth: int = 3) -> Pack:
+def build_c2(fx: Fixture, budget: int, depth: int = 6) -> Pack:
     """Stage C: demand-driven expansion + budgeted bundle with fidelity and placement."""
     from repobridge.context import build_bundle, expand, resolve_anchors
 
-    anchors = resolve_anchors(fx.graph, names=fx.anchors)
+    anchors = resolve_anchors(
+        fx.graph, names=[fx.ground_truth["task"]["test"]], traceback=fx.traceback
+    )
     built = build_bundle(fx.graph, expand(fx.graph, anchors.entities, max_depth=depth), budget)
     pack = Pack("C2", budget, unresolved=list(built.bundle.unresolved))
     for item in built.bundle.items:
@@ -114,4 +145,4 @@ def build_c2(fx: Fixture, budget: int, depth: int = 3) -> Pack:
     return pack
 
 
-BUILDERS = {"C0": build_c0, "C1": build_c1, "C2": build_c2}
+BUILDERS = {"C0": build_c0, "C0p": build_c0p, "C1": build_c1, "C2": build_c2}

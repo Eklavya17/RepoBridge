@@ -1,0 +1,30 @@
+{
+ "1f2d1d07ed8d5e9962693217": {
+  "completion_tokens": 1487,
+  "model": "gemma4:e4b",
+  "prompt_tokens": 1163,
+  "seconds": 147.0,
+  "text": "{\n  \"root_cause\": {\n    \"function\": \"shop/pricing.py.apply_rate\",\n    \"explanation\": \"The `apply_rate` function assumes the discount rate is always a number. When no discount is provided in the settings, `rate` is passed as `None`, causing a TypeError during subtraction. The rate must be defaulted to 0.0 if it is None.\"\n  },\n  \"edits\": [\n    {\n      \"path\": \"shop/pricing.py\",\n      \"search\": \"def apply_rate(amount, rate):\\n    return round(amount * (1 - rate), 2)\",\n      \"replace\": \"def apply_rate(amount, rate):\\n    rate = rate if rate is not None else 0.0\\n    return round(amount * (1 - rate), 2)\"\n    }\n  ]\n}"
+ },
+ "789b63f97e3f59342ba2c918": {
+  "completion_tokens": 154,
+  "model": "qwen2.5:1.5b",
+  "prompt_tokens": 890,
+  "seconds": 13.66,
+  "text": "{\n  \"root_cause\": {\n    \"function\": \"shop.discount.lookup_rate\",\n    \"explanation\": \"The `lookup_rate` function in `shop.discount.py` is responsible for retrieving the discount rate from the settings text. The `settings` dictionary is expected to contain a key named 'discount', but it is not present, resulting in `None` being returned. This causes the `lookup_rate` function to raise a `TypeError` because it is called with an argument of type `NoneType`.\"\n  },\n  \"edits\": [\n    {\n      \"path\": \"shop.discount.lookup_rate\",\n      \"search\": \"settings.get('discount')\",\n      \"replace\": \"settings.get('discount', None)\"\n    }\n  ]\n}"
+ },
+ "97a6644923d30815e07e5e27": {
+  "completion_tokens": 153,
+  "model": "qwen2.5:1.5b",
+  "prompt_tokens": 977,
+  "seconds": 15.88,
+  "text": "{\n  \"root_cause\": {\n    \"function\": \"tests/test_checkout.py::test_checkout_without_discount\",\n    \"explanation\": \"The error occurs because the `apply_rate` function in `shop/pricing.py` expects an `amount` and a `rate` as arguments, but the `run_checkout` function in `shop/checkout.py` passes it `total` and `settings_text`.\"\n  },\n  \"edits\": [\n    {\n      \"path\": \"tests/test_checkout.py\",\n      \"search\": \"run_checkout([(10.0, 2)], '{\",\"replace\": \"total_price(items, settings_text)\"}\n                    ]}"
+ },
+ "a477410fff6f5a162841d0d9": {
+  "completion_tokens": 1266,
+  "model": "gemma4:e4b",
+  "prompt_tokens": 1076,
+  "seconds": 129.84,
+  "text": "{\n  \"root_cause\": {\n    \"function\": \"shop/discount.lookup_rate\",\n    \"explanation\": \"When the settings dictionary does not contain a 'discount' key, `settings.get(\\\"discount\\\")` returns `None`. This `None` value is then passed as the rate to `apply_rate`, causing a TypeError when arithmetic operations are performed on it. The rate should default to 0 if no discount is specified in the settings text. \\n\\nIf the discount key is missing, the rate should default to 0.\"\n  },\n  \"edits\": [\n    {\n      \"path\": \"shop/discount.lookup_rate\",\n      \"search\": \"    return settings.get(\\\"discount\\\")\",\n      \"replace\": \"    return settings.get(\\\"discount\\\", 0)\"\n    }\n  ]\n}"
+ }
+}

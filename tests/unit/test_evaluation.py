@@ -7,7 +7,14 @@ from pathlib import Path
 import pytest
 
 from repobridge.evaluation import Pack, PackItem, count_tokens, load_fixture, score_pack
-from repobridge.evaluation.builders import bm25_rank, bm25_terms, build_c0, build_c1, build_c2
+from repobridge.evaluation.builders import (
+    bm25_rank,
+    bm25_terms,
+    build_c0,
+    build_c0p,
+    build_c1,
+    build_c2,
+)
 from repobridge.evaluation.pack import FILE_PREFIX
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -75,7 +82,7 @@ def test_root_cause_position_buckets(fx):
     assert s["root_cause_bucket"] == "end" and s["root_cause_position"] == pytest.approx(0.667)
 
 
-@pytest.mark.parametrize("builder", [build_c0, build_c1, build_c2])
+@pytest.mark.parametrize("builder", [build_c0, build_c0p, build_c1, build_c2])
 @pytest.mark.parametrize("frac", [0.2, 0.5, 1.0])
 def test_builders_stay_within_budget(fx, builder, frac):
     budget = round(fx.repo_tokens() * frac)
@@ -96,11 +103,16 @@ def test_c1_reaches_root_cause_from_anchors(fx):
 
 
 def test_c2_beats_c0_and_c1_at_half_budget(fx):
+    """All runs start from the same failing test and its real traceback (I2). C1 then reaches
+    every required entity too; C2's gain over C1 is precision at fewer tokens."""
     budget = round(fx.repo_tokens() * 0.5)
-    c0, c1, c2 = (score_pack(b(fx, budget), fx) for b in (build_c0, build_c1, build_c2))
+    c0, c0p, c1, c2 = (
+        score_pack(b(fx, budget), fx) for b in (build_c0, build_c0p, build_c1, build_c2)
+    )
     assert c2["recall"] == 1.0 and c2["root_cause_in_pack"]
-    assert c2["recall"] > c1["recall"] > c0["recall"]
-    assert c2["tokens_used"] <= min(c0["tokens_used"], c1["tokens_used"])
+    assert c2["recall"] >= c1["recall"] > max(c0["recall"], c0p["recall"])
+    assert c2["precision"] > c1["precision"]
+    assert c2["tokens_used"] <= min(c0["tokens_used"], c0p["tokens_used"], c1["tokens_used"])
 
 
 def test_ladder_runner_writes_results(tmp_path):

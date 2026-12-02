@@ -1,0 +1,218 @@
+# Pinned task list, written by testing/benchmarks/select_subset.py. Do not edit by hand:
+# rerun the script. This file, not the seed, is the record of what was run.
+
+name = "swe-bench-lite-pilot"
+dataset = "princeton-nlp/SWE-bench_Lite"
+split = "test"
+revision = "6ec7bb89b9342f664a54a6e0a6ea6501d3437cc2"
+data_sha256 = "861f9cef463eb96ed48ddd602eb6cc5753e8860c93dd3ea5c13473bfab5c01e3"
+data_file = "princeton-nlp__SWE-bench_Lite.jsonl"
+selected_at = "2026-12-02"
+
+[selection]
+rule = "largest (repo, version) groups, one per repo; seeded random, round-robin"
+envs = 3
+n = 20
+seed = 527
+environments = ["django/django@3.1", "matplotlib/matplotlib@3.6", "sympy/sympy@1.1"]
+tasks_with_traceback = 4
+
+[[task]]
+instance_id = "django__django-11797"
+repo = "django/django"
+version = "3.1"
+base_commit = "3346b78a8a872286a245d1e77ef4718fc5e6be1a"
+traceback_in_issue = false
+gold_files = ["django/db/models/lookups.py"]
+gold_scopes = ["process_rhs"]
+fail_to_pass = 1
+
+[[task]]
+instance_id = "django__django-11848"
+repo = "django/django"
+version = "3.1"
+base_commit = "f0adf3b9b7a19cdee05368ff0c0c2d087f011180"
+traceback_in_issue = false
+gold_files = ["django/utils/http.py"]
+gold_scopes = ["parse_http_date"]
+fail_to_pass = 2
+
+[[task]]
+instance_id = "django__django-11964"
+repo = "django/django"
+version = "3.1"
+base_commit = "fc2b1cc926e34041953738e58fa6ad3053059b22"
+traceback_in_issue = true
+gold_files = ["django/db/models/enums.py"]
+gold_scopes = ["values"]
+fail_to_pass = 2
+
+[[task]]
+instance_id = "django__django-12284"
+repo = "django/django"
+version = "3.1"
+base_commit = "c5e373d48cbdd923575956fed477b63d66d9603f"
+traceback_in_issue = false
+gold_files = ["django/db/models/fields/__init__.py"]
+gold_scopes = ["contribute_to_class"]
+fail_to_pass = 1
+
+[[task]]
+instance_id = "django__django-12453"
+repo = "django/django"
+version = "3.1"
+base_commit = "b330b918e979ea39a21d47b61172d112caf432c3"
+traceback_in_issue = false
+gold_files = ["django/db/backends/base/creation.py"]
+gold_scopes = ["deserialize_db_from_string"]
+fail_to_pass = 1
+
+[[task]]
+instance_id = "django__django-12470"
+repo = "django/django"
+version = "3.1"
+base_commit = "142ab6846ac09d6d401e26fc8b6b988a583ac0f5"
+traceback_in_issue = false
+gold_files = ["django/db/models/sql/compiler.py"]
+gold_scopes = ["find_ordering_name"]
+fail_to_pass = 1
+
+[[task]]
+instance_id = "django__django-12589"
+repo = "django/django"
+version = "3.1"
+base_commit = "895f28f9cbed817c00ab68770433170d83132d90"
+traceback_in_issue = false
+gold_files = ["django/db/models/sql/query.py"]
+gold_scopes = ["set_group_by"]
+fail_to_pass = 1
+
+[[task]]
+instance_id = "matplotlib__matplotlib-23913"
+repo = "matplotlib/matplotlib"
+version = "3.6"
+base_commit = "5c4595267ccd3daf78f5fd05693b7ecbcd575c1e"
+traceback_in_issue = false
+gold_files = ["lib/matplotlib/legend.py"]
+gold_scopes = ["__init__", "_update_bbox_to_anchor", "val_or_rc"]
+fail_to_pass = 2
+
+[[task]]
+instance_id = "matplotlib__matplotlib-23964"
+repo = "matplotlib/matplotlib"
+version = "3.6"
+base_commit = "269c0b94b4fcf8b1135011c1556eac29dc09de15"
+traceback_in_issue = true
+gold_files = ["lib/matplotlib/backends/backend_ps.py"]
+gold_scopes = ["draw_text"]
+fail_to_pass = 1
+
+[[task]]
+instance_id = "matplotlib__matplotlib-23987"
+repo = "matplotlib/matplotlib"
+version = "3.6"
+base_commit = "e98d8d085e8f53ec0467422b326f7738a2dd695e"
+traceback_in_issue = false
+gold_files = ["lib/matplotlib/figure.py"]
+gold_scopes = ["__init__"]
+fail_to_pass = 1
+
+[[task]]
+instance_id = "matplotlib__matplotlib-24265"
+repo = "matplotlib/matplotlib"
+version = "3.6"
+base_commit = "e148998d9bed9d1b53a91587ad48f9bb43c7737f"
+traceback_in_issue = true
+gold_files = ["lib/matplotlib/style/core.py"]
+gold_scopes = ["__getattr__", "update_nested_dict", "use"]
+fail_to_pass = 1
+
+[[task]]
+instance_id = "matplotlib__matplotlib-24334"
+repo = "matplotlib/matplotlib"
+version = "3.6"
+base_commit = "332937997d03e0c173be6d9fc1841e9186e857df"
+traceback_in_issue = false
+gold_files = ["lib/matplotlib/axis.py"]
+gold_scopes = ["set_ticks"]
+fail_to_pass = 1
+
+[[task]]
+instance_id = "matplotlib__matplotlib-24970"
+repo = "matplotlib/matplotlib"
+version = "3.6"
+base_commit = "a3011dfd1aaa2487cce8aa7369475533133ef777"
+traceback_in_issue = false
+gold_files = ["lib/matplotlib/colors.py"]
+gold_scopes = ["__call__"]
+fail_to_pass = 1
+
+[[task]]
+instance_id = "sympy__sympy-13031"
+repo = "sympy/sympy"
+version = "1.1"
+base_commit = "2dfa7457f20ee187fbb09b5b6a1631da4458388c"
+traceback_in_issue = false
+gold_files = ["sympy/matrices/sparse.py"]
+gold_scopes = ["col_join", "row_join"]
+fail_to_pass = 1
+
+[[task]]
+instance_id = "sympy__sympy-13480"
+repo = "sympy/sympy"
+version = "1.1"
+base_commit = "f57fe3f4b3f2cab225749e1b3b38ae1bf80b62f0"
+traceback_in_issue = false
+gold_files = ["sympy/functions/elementary/hyperbolic.py"]
+gold_scopes = ["eval"]
+fail_to_pass = 1
+
+[[task]]
+instance_id = "sympy__sympy-13647"
+repo = "sympy/sympy"
+version = "1.1"
+base_commit = "67e3c956083d0128a621f65ee86a7dacd4f9f19f"
+traceback_in_issue = false
+gold_files = ["sympy/matrices/common.py"]
+gold_scopes = ["entry"]
+fail_to_pass = 1
+
+[[task]]
+instance_id = "sympy__sympy-13773"
+repo = "sympy/sympy"
+version = "1.1"
+base_commit = "7121bdf1facdd90d05b6994b4c2e5b2865a4638a"
+traceback_in_issue = true
+gold_files = ["sympy/matrices/common.py"]
+gold_scopes = ["__div__", "__radd__"]
+fail_to_pass = 1
+
+[[task]]
+instance_id = "sympy__sympy-14024"
+repo = "sympy/sympy"
+version = "1.1"
+base_commit = "b17abcb09cbcee80a90f6750e0f9b53f0247656c"
+traceback_in_issue = false
+gold_files = ["sympy/core/numbers.py"]
+gold_scopes = ["_eval_power"]
+fail_to_pass = 2
+
+[[task]]
+instance_id = "sympy__sympy-14308"
+repo = "sympy/sympy"
+version = "1.1"
+base_commit = "fb536869fb7aa28b2695ad7a3b70949926b291c4"
+traceback_in_issue = false
+gold_files = ["sympy/printing/pretty/pretty.py"]
+gold_scopes = ["_print_BasisDependent"]
+fail_to_pass = 2
+
+[[task]]
+instance_id = "sympy__sympy-14774"
+repo = "sympy/sympy"
+version = "1.1"
+base_commit = "8fc63c2d71752389a44367b8ef4aba8a91af6a45"
+traceback_in_issue = false
+gold_files = ["sympy/printing/latex.py"]
+gold_scopes = ["_print_Function"]
+fail_to_pass = 1

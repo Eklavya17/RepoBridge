@@ -142,3 +142,8 @@ calls = []
 entity = "shop.pricing.apply_rate"
 decoy = "shop.legacy_pricing.apply_rate_legacy"
 k = 3
+
+[fix]
+path = "shop/discount.py"
+search = 'return settings.get("discount")'
+replace = 'return settings.get("discount", 0)'

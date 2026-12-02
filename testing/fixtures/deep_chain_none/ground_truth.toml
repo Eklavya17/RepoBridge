@@ -1,0 +1,30 @@
+# Wrong config key: settings() spells "max-amount" while rules ask for "max_amount", so
+# limit() returns None and validate.check crashes comparing a float with None.
+# The failing test is 6 calls from the root cause (test -> handle -> process -> apply -> check
+# -> threshold_for -> limit -> settings).
+
+required_entities = [
+    "tests.test_handlers.test_payment_within_limit",
+    "app.handlers.handle",
+    "app.service.process",
+    "app.transform.apply",
+    "app.validate.check",
+    "app.rules.threshold_for",
+    "app.config.limit",
+    "app.config.settings",
+]
+
+[task]
+test = "tests.test_handlers.test_payment_within_limit"
+error = "TypeError: '>' not supported between instances of 'float' and 'NoneType'"
+crash_site = "app.validate.check"
+
+[root_cause]
+entity = "app.config.settings"
+slot = "return"
+property = "missing_key"
+
+[fix]
+path = "app/config.py"
+search = '"max-amount": 100.0'
+replace = '"max_amount": 100.0'
