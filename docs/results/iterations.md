@@ -125,5 +125,46 @@ budgets it arrives only as a signature.
    anything about real repositories. Row R1 on a benchmark subset still needs Docker
    (`docs/evaluation.md` §6).
 
-**Decision:** keep all four changes. End-to-end check with the LLM is running
-(`tests/cassettes/e2e_i2.json`); I3 starts on the fidelity-order miss.
+### I2 end to end: partial run (12 of 36 runs, 2026-12-01)
+
+`run_end_to_end.py --budgets frac:0.4 frac:0.6 --contexts graph files_tb files`, ladder
+`qwen2.5:1.5b` → `gemma4:e4b`. Ollama hung after 12 runs (model stuck at "Stopping...") and the
+rest was postponed, so this covers **two fixtures only**: `cross_file_none` and
+`deep_chain_none`, each at two budgets. Replies are in `tests/cassettes/e2e_i2.json`.
+
+| | C2 (graph) | C0′ (traceback files + BM25) | C0 (BM25) |
+|---|---|---|---|
+| Root cause in the pack | 4/4 | 0/4 | 0/4 |
+| Small model named the root cause | **4/4** | 0/4 | 0/4 |
+| Small model's patch changed the root-cause function | 3/4 (none passed) | 0/4 | 0/4 |
+| Resolved (final) | 4/4 | 4/4 | 3/4 |
+| Final patch changed the root cause | 1/4 | 0/4 | 0/4 |
+
+What the runs show:
+
+1. **The graph pack gets the small model to the right place.** With C2, `qwen2.5:1.5b` named the
+   true root cause in all four runs (`lookup_rate`, `settings`) and edited it in three. With
+   either file baseline it never did; the root-cause file was not in those packs at these
+   budgets.
+2. **The small model's edits were wrong, not misplaced.** One was a syntax error
+   (`settings.get('discount', None)"discount")`); two replaced `settings()` with a dict that
+   broke `test_refund_within_limit`. Same lesson as I1: a 1.5B model can localize but should
+   not write whole patches.
+3. **The ladder throws the correct localization away.** When the small model's patch fails, the
+   larger model starts from scratch with the same pack and, in 3 of 4 C2 runs, guards the crash
+   site (`check`, `apply_rate`) instead. Tests pass, so "resolved" reports success. This is the
+   crash-site-patch problem from §6.4 of `docs/evaluation.md`, caused here by our own pipeline.
+4. **Resolved rate does not separate the systems** (4/4 vs 4/4 vs 3/4). Root-cause metrics do.
+
+Caveats: two fixtures, one seed, small budgets; not enough to report as a result. The other
+four fixtures (`method_on_object`, `misleading_keyerror`, `off_by_one_page`,
+`sibling_branch_none`) still need to run.
+
+**Decision:** keep all four I2 changes. Two changes come out of the end-to-end runs, for I3:
+- pass a failed attempt's diagnosis and test output to the next model on the ladder, so a
+  correct localization is not lost (verification feedback, L5);
+- ask the small model only for the diagnosis (where is the root cause, which value is wrong)
+  and let the larger model write the edit at that location.
+
+Then I3 proper: a question at the crash site that follows the wrong value backward, to fix the
+fidelity-order miss above.
