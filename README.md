@@ -22,7 +22,7 @@ RepoBridge studies whether careful **context management** can help LLM agents wi
 6. [`testing/README.md`](testing/README.md): earlier systems, benchmarks and fixtures.
 7. [`docs/architecture_v1.md`](docs/architecture_v1.md): the pipeline and the five design decisions (sub-agents, context, exploration, state, NLIP), the base system and the ablation. Accepted; ARISE is the base system.
 8. [`docs/example_runs.md`](docs/example_runs.md): a full run step by step for debugging, optimization and concurrency.
-9. [`docs/build_plan.md`](docs/build_plan.md): paper-backed build steps for Stages C–H and the critical path to the report.
+9. [`docs/build_plan.md`](docs/build_plan.md): how we build in iterations (I1–I7), the regression set, and the schedule to the report.
 10. [`docs/team_guide.md`](docs/team_guide.md): who works on what, reading lists, and how the branches merge.
 
 Try it: `uv run python examples/nlip_handoff.py`.

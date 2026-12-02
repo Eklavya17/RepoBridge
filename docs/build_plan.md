@@ -1,10 +1,8 @@
-# Build plan: from the graph to the full architecture
+# Build plan: iterate from a thin working slice to the full architecture
 
-This document turns the literature into concrete build steps for the rest of RepoBridge (Stages C–H). Each step names the paper mechanism it borrows, what we change, and how we measure it.
+This plan builds RepoBridge in **iterations**. Each iteration adds one layer, runs the same tests and benchmark subset, compares against the previous iteration and the ARISE baseline, and then decides what to keep, tune or change. The design being built is [`architecture_v1.md`](architecture_v1.md). §3 lists the components each iteration draws from, with the paper each one follows.
 
-> **Update 2026-12-01:** the base system (ARISE) and the frozen architecture are now in [`architecture_v1.md`](architecture_v1.md). Its ablation (B0/B1/R1–R5) replaces the generic ladder for end-to-end claims. Stages below are unchanged; they build the R-rows.
-
-Status as of **2026-11-30**: Stage A (contracts), Stage B (graph) and the communication layer are on `main`. Everything below is still to build.
+Status (2026-12-01): iteration 0 is done. Contracts, the repository graph and NLIP (JSON, HTTP and in-process) are on `main`, with 147 tests.
 
 > **How to read the numbers.** Paper figures come from the papers' own text. Figures marked † were read from a machine summary of the part of the paper we could not read word for word. Check † numbers against the paper before quoting them in the report.
 
@@ -35,11 +33,69 @@ Status as of **2026-11-30**: Stage A (contracts), Stage B (graph) and the commun
 
 ---
 
-## 2. Build steps
+## 2. How we build: iterations
 
-Each step lists its deliverable (module), the paper it follows, and when it is done. Core steps land on `main` through `core/*` PRs. Area steps go on `task/*` branches (see [`team_guide.md`](team_guide.md)).
+### 2.1 The loop every iteration follows
 
-### Stage C: context packs (L3). Next and on the critical path.
+1. **State the question** the iteration answers, e.g. "do context packs find the required code with fewer tokens than plain search?".
+2. **Build the smallest version that runs end to end.** Stub or simplify everything not under test.
+3. **Run the regression set** (§2.3) and save each run's `run.json`: model, budget, tokens, time, results.
+4. **Compare** with the previous iteration and with the baselines B0 (SWE-agent) and B1 (SWE-agent + ARISE).
+5. **Decide**, and write the decision down:
+   - **keep:** merge to `main`;
+   - **tune:** change a parameter from `architecture_v1.md` §8 (no ADR needed);
+   - **redesign:** change a frozen component (needs an ADR);
+   - **drop:** remove it and report the negative result.
+6. **Turn every new failure into a test case.** A missed bug, a wrong anchor or a dropped piece of context becomes a fixture or a ground-truth entry, so it can't come back unnoticed.
+
+### 2.2 Iterations
+
+| # | Question it answers | Build (components from §3) | Measure | Done when |
+|---|---|---|---|---|
+| **I0** ✅ | Can we represent a repo and pass messages? | Contracts, graph, slices, NLIP | Ground-truth queries on the fixture | Done: 147 tests pass |
+| **I1** | Does a thin end-to-end slice work? | `entity_at`; a simple pack (anchor plus callers and callees, full code, no ranking); LLM adapter with recorded replies (E0.1–E0.2); one LLM call that diagnoses and patches; run the test. **Also:** a harness that runs B0 and B1 on the same tasks (H.1) | Fixed or not, tokens, time, for us and for B0/B1 | The fixture bug is fixed end to end with a local model, and B0 and B1 each produce `run.json` on the dev subset |
+| **I2** | Do context packs beat plain search? | Grounding, linking, fidelity ladder, pins and completeness check (C.1–C.5) replacing the simple pack | C0 / C0′ / C1 / C2: recall, precision, tokens on fixtures; row **R1** on the dev subset | C2 has higher recall than C0′ at equal or fewer tokens. If not, fix ranking before I3 |
+| **I3** | Can we follow a bug across function calls? | Questions with `needs`, summaries with invalidation (F.1), a minimal gate; **Mode B seeds** on fixtures | Row **R2**; localization by call-chain depth; repeated analyses. Mode B: suspects found vs. confirmed on fixtures with the failing test hidden | R2 beats R1 on chains longer than 2 calls, and Mode B finds the planted fixture bug without its test |
+| **I4** | Do separate agents and the gate help, and at what cost? | Localizer, analyst, coordinator, full gate (E.1–E.4); ledger and masking (D.1–D.3) | Rows **R3, R3′, R3″, R4**; unsupported-claim rate; tokens against turns | Each row's effect is measured; components that don't help are dropped or tuned |
+| **I5** | Does it fix real bugs, and confirm new ones? | Fixer and verifier (E.5); generated inputs to confirm Mode B suspects; optional spec-based seeds (ProtocolGuard-style) | Row **R5** = full RepoBridge vs. B1 on the held-out set; Mode B: confirmed new bugs, false-positive rate | Held-out results reported, with McNemar tests |
+| **I6** (parallel, task branches) | Does the same core work for optimization and concurrency? | Area overlays and fixtures (Stage G), plugged into whichever core iteration is on `main` | Area metrics; how much of the core is reused unchanged | Each area fixture passes end to end |
+| **I7** (after the report) | Does memory across tasks help? | Strategy memory with k = 1 and ghost hints (F.2–F.3) | Row **R6**, k = 0 vs. k = 1 | Reported either way |
+
+### 2.3 The regression set, run at the end of every iteration
+
+| Set | Contents | Used for |
+|---|---|---|
+| **Fixtures** | `cross_file_none` plus every new fixture (one per area, plus one per failure found) | Must always pass. A failing fixture blocks the merge |
+| **Dev subset** | 5 SWE-bench Lite tasks (the benchmark ARISE uses) | Building and tuning |
+| **Held-out subset** | 20 further SWE-bench Lite tasks, stratified by call-chain depth | Run only at iteration exit, never tuned on |
+| **Mode B set** | Fixtures with their failing tests hidden; later, Live-Harness-Bench bugs | Finding new bugs |
+
+### 2.4 Rules that keep iterations honest
+
+- **One iteration = one `core/iN-<topic>` branch**, merged to `main` by PR at its exit. Area work continues on `task/*` branches and merges `main` in after each iteration.
+- **No regressions.** If a metric from an earlier iteration drops, the PR must explain why or fix it.
+- **Parameters are tuned only on fixtures and the dev subset.** Reported numbers come from the held-out subset.
+- **Every iteration adds one row** to `docs/results/iterations.md` (created in I1): what was built, the numbers, and the decision.
+- **Frozen components change only with an ADR.** Parameters can change freely until the final runs.
+
+### 2.5 Schedule against the Dec 8 report
+
+| Dates | Iteration | If it slips |
+|---|---|---|
+| Dec 2–3 | I1 | Required: without it there are no end-to-end numbers |
+| Dec 3–4 | I2 | Required: carries the main context claim (C0 → C2, R1) |
+| Dec 5 | I3 | Report R2 on fixtures only if the subset run doesn't finish |
+| Dec 6 | I4, first rows (R3 and the gate) | Move R3′, R3″ and R4 to after the report |
+| Dec 7–8 | Write-up from `docs/results/iterations.md` | — |
+| After Dec 8 | Rest of I4, then I5 and I7; I6 continues on task branches | NDSS SafeOSE draft (Dec 10) uses whatever is verified by then |
+
+---
+
+## 3. Component catalog (what the iterations build from)
+
+Each component lists its module, the paper it follows, and when it is done. Core components land on `main` through `core/*` PRs. Area components go on `task/*` branches (see [`team_guide.md`](team_guide.md)).
+
+### Stage C: context packs (L3), built in I1–I2
 
 | Step | Build | From | Done when |
 |---|---|---|---|
@@ -102,28 +158,6 @@ Each step lists its deliverable (module), the paper it follows, and when it is d
 | H.1 | `testing/runners/ladder.py`: runs C0–C7 on any fixture or benchmark manifest; writes `testing/results/<run>/run.json` | One command reproduces a table |
 | H.2 | Ablations (i)–(v) from the midterm report, using the same model, budget and tools | A table per area |
 | H.3 | Report tables in `docs/results/<area>/` | Every number traces back to a `run.json` |
-
----
-
-## 3. Critical path to the Dec 8 report
-
-There are 8 days left, and the full plan does not fit. This order produces **real numbers for every claim in the report**. Everything else is clearly labelled as future work.
-
-| Days | Core | Areas (in parallel) |
-|---|---|---|
-| Dec 1–2 | C.1–C.5 (packs + C0/C0′/C1/C2 on fixtures); E0.1–E0.2 | One fixture each (C.6); pin a small subset: 10 SWE-bench Verified tasks, 5 SWE-fficiency tasks, 2–3 Spaghetti Bench bugs or the Python threading fixture |
-| Dec 3–4 | D.1–D.3 (ledger, renderer, masking → C3); E.1–E.3 (localizer, analyst, gate) | Overlays: debugging trace, optimization profile, concurrency conflict (on the fixture) |
-| Dec 5–6 | E.4–E.6 (coordinator, fixer and ranker, C4 vs. C4′); H.1–H.2 | Run baselines and our pipeline on own subset |
-| Dec 7–8 | Tables, write-up | Own area section |
-| After Dec 8 | F (memory, C5/C6), E.7, Java front end, larger subsets | NDSS SafeOSE draft (Dec 10) uses whatever is verified by then |
-
-**Cut lines if time runs short,** in order:
-1. Drop E.7.
-2. Drop F.2–F.3 and report C5 only.
-3. Run concurrency on fixtures only.
-4. Shrink the subsets.
-
-**Never cut** the C0 → C2 comparison or the gate. They carry the main claim.
 
 ---
 
