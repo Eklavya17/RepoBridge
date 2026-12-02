@@ -17,8 +17,8 @@ from repobridge.agents.llm import (
     ReplayClient,
     make_client,
 )
-from repobridge.context.anchors import anchors_from_failure, parse_traceback
-from repobridge.context.simple_pack import files_pack, graph_pack
+from repobridge.context.anchors import parse_traceback, resolve_anchors
+from repobridge.context.prompt import files_context, graph_context
 from repobridge.core import ids
 from repobridge.graph.store import GraphStore
 from repobridge.graph.traversal import Graph
@@ -85,42 +85,47 @@ BREAKS_OTHERS = {
 # ----------------------------------------------------------------- anchors and packs
 
 
-def test_entity_at_maps_lines_to_innermost_entity(graph):
-    assert graph.entity_at("shop/pricing.py", 11).qualified_name == "shop.pricing.apply_rate"
-    assert graph.entity_at("shop/pricing.py", 26).qualified_name == "shop.pricing.PriceEngine.quote"
-    assert graph.entity_at("shop/pricing.py", 1).qualified_name == "shop.pricing"
-    assert graph.entity_at("not/indexed.py", 3) is None
+@pytest.fixture(scope="module")
+def traceback_text():
+    with Sandbox(REPO) as box:
+        return box.run_tests(TEST).output
 
 
-def test_traceback_becomes_anchors(graph, failure):
-    assert failure.error_type == "TypeError"
+def test_traceback_parsing_keeps_error_and_repo_frames(failure):
+    assert failure.error_type == "TypeError" and "NoneType" in failure.message
     assert [f.path for f in failure.frames] == [
         "tests/test_checkout.py",
         "shop/checkout.py",
         "shop/pricing.py",
         "shop/pricing.py",
     ]
-    names = [a.entity.qualified_name for a in anchors_from_failure(graph, failure)]
-    assert names[-1] == "shop.pricing.apply_rate"  # crash site last
-    assert names[0] == "tests.test_checkout.test_checkout_without_discount"
+    assert failure.frames[-1].function == "apply_rate"
 
 
-def test_graph_pack_reaches_root_cause_and_skips_decoy(graph, failure):
-    pack = graph_pack(graph, anchors_from_failure(graph, failure))
-    assert pack.entity_names[0] == "shop.pricing.apply_rate"
-    assert "shop.discount.lookup_rate" in pack.entity_names
-    assert not any("legacy" in n for n in pack.entity_names)
-    assert pack.tokens <= pack.bundle.token_budget
+def test_real_traceback_anchors_skip_library_frames(graph, traceback_text):
+    a = resolve_anchors(graph, names=[TEST], traceback=traceback_text)
+    assert [e.qualified_name for e in a.entities][-1] == "shop.pricing.apply_rate"
+    assert a.unresolved == []  # pytest/pluggy frames are not reported as unresolved anchors
 
 
-def test_pack_respects_budget(graph, failure):
-    pack = graph_pack(graph, anchors_from_failure(graph, failure), budget=60)
-    assert pack.tokens <= 60 and pack.bundle.excluded
+def test_graph_context_from_real_traceback_reaches_root_cause(graph, traceback_text):
+    """Regression: with every stack frame as an anchor, expansion used to stop at the anchors."""
+    ctx = graph_context(graph, TEST, traceback_text)
+    assert "shop.discount.lookup_rate" in ctx.items
+    assert "shop.discount.resolve_rate" in ctx.items
+    assert not any("legacy" in n for n in ctx.items)
+    assert "(shop/discount.py lines 18-19; full)" in ctx.text  # paths shown for patching
 
 
-def test_files_pack_is_whole_stack_files(graph, failure):
-    pack = files_pack(graph, anchors_from_failure(graph, failure))
-    assert pack.entity_names == ("shop.pricing", "shop.checkout", "tests.test_checkout")
+def test_graph_context_respects_budget(graph, traceback_text):
+    ctx = graph_context(graph, TEST, traceback_text, budget=80)
+    assert ctx.tokens <= 80 and ctx.excluded > 0
+
+
+def test_files_context_is_whole_files_by_keyword_rank(failure):
+    ctx = files_context(REPO, failure, TEST, budget=6000)
+    assert ctx.kind == "files" and ctx.items[0] == "tests/test_checkout.py"
+    assert all(i.endswith(".py") for i in ctx.items)
 
 
 # ----------------------------------------------------------------- sandbox patching
@@ -194,7 +199,7 @@ def test_prompt_puts_code_before_task(graph, failure):
     "context,root_cause,patched",
     [
         ("graph", "lookup_rate", "shop/discount.py"),
-        ("files", "shop.pricing.total_price", "shop/pricing.py"),
+        ("files", "apply_rate", "shop/pricing.py"),
     ],
 )
 def test_recorded_runs_replay_exactly(context, root_cause, patched):

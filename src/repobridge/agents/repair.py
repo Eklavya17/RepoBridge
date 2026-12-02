@@ -8,7 +8,7 @@ from typing import Any
 
 from repobridge.agents.llm import LLMClient, LLMReply
 from repobridge.context.anchors import Failure
-from repobridge.context.simple_pack import Pack
+from repobridge.context.prompt import PromptContext
 from repobridge.verification.runners import Edit
 
 SYSTEM = (
@@ -52,7 +52,7 @@ class RepairProposal:
     parse_error: str | None = None
 
 
-def build_prompt(test: str, failure: Failure, pack: Pack) -> str:
+def build_prompt(test: str, failure: Failure, pack: PromptContext) -> str:
     stack = (
         "\n".join(f"- {f.path}:{f.line} in {f.function}: {f.code}" for f in failure.frames)
         or "- (no frames inside the repository)"
@@ -61,7 +61,7 @@ def build_prompt(test: str, failure: Failure, pack: Pack) -> str:
         f"## Failing test\n{test}\n\n"
         f"## Error\n{failure.summary}\n\n"
         f"## Stack (outermost first)\n{stack}\n\n"
-        f"## Code selected for this failure ({len(pack.entity_names)} items, "
+        f"## Code selected for this failure ({len(pack.items)} items, "
         f"about {pack.tokens} tokens)\n{pack.text}\n"
         "## Task\n"
         "Return JSON with:\n"
@@ -93,5 +93,7 @@ def parse_reply(reply: LLMReply) -> RepairProposal:
         return RepairProposal("", "", (), reply, parse_error=f"{type(exc).__name__}: {exc}")
 
 
-def propose_repair(client: LLMClient, test: str, failure: Failure, pack: Pack) -> RepairProposal:
+def propose_repair(
+    client: LLMClient, test: str, failure: Failure, pack: PromptContext
+) -> RepairProposal:
     return parse_reply(client.complete(SYSTEM, build_prompt(test, failure, pack), SCHEMA))

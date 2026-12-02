@@ -52,21 +52,6 @@ class Graph:
             raise GraphQueryError(f"no entity named {ref!r}")
         raise GraphQueryError(f"{ref!r} is ambiguous: " + ", ".join(h.qualified_name for h in hits))
 
-    def entity_at(self, path: str, line: int) -> ProgramEntity | None:
-        """Innermost entity whose span contains ``line`` in repo-relative ``path``.
-
-        Used to map stack frames and profiler frames onto the graph. Returns None when the
-        file is not indexed (e.g. a library frame)."""
-        path = Path(path).as_posix()
-        hits = [
-            e
-            for e in self.store.entities_in_file(self.snapshot, path)
-            if e.span.start_line <= line <= e.span.end_line
-        ]
-        if not hits:
-            return None
-        return min(hits, key=lambda e: (e.span.end_line - e.span.start_line, -e.span.start_line))
-
     def find_symbol(self, name: str) -> list[ProgramEntity]:
         return self.store.find(self.snapshot, name)
 

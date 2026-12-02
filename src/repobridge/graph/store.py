@@ -142,13 +142,6 @@ class GraphStore:
         rows = self.conn.execute(sql + " ORDER BY qualified_name", args).fetchall()
         return [ProgramEntity.from_json(r[0]) for r in rows]
 
-    def entities_in_file(self, snapshot: str, path: str) -> list[ProgramEntity]:
-        rows = self.conn.execute(
-            "SELECT record FROM entities WHERE snapshot = ? AND path = ? ORDER BY qualified_name",
-            (snapshot, path),
-        ).fetchall()
-        return [ProgramEntity.from_json(r[0]) for r in rows]
-
     def find(self, snapshot: str, name: str) -> list[ProgramEntity]:
         """Exact qualified name first; otherwise every entity whose name ends with ``name``."""
         rows = self.conn.execute(

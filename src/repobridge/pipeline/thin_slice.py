@@ -3,8 +3,8 @@
     failing test → traceback → anchors on the graph → context pack → LLM proposes a fix
     → search/replace patch in a sandbox → rerun the test and the whole suite → run.json
 
-``context="graph"`` uses the graph pack (our system). ``context="files"`` uses whole files from
-the stack, a no-graph baseline with the same model, budget and prompt.
+``context="graph"`` uses the Stage C bundle (C2, our system). ``context="files"`` uses the C0
+baseline: whole files ranked by keyword search, with the same model, budget and prompt.
 
 Model ladder: pass several clients, smallest first. Each one gets a fresh copy of the repo;
 the first fix that makes the failing test pass without breaking other tests wins, so a
@@ -20,8 +20,8 @@ from typing import Any
 
 from repobridge.agents.llm import LLMClient, LLMError
 from repobridge.agents.repair import propose_repair
-from repobridge.context.anchors import Failure, anchors_from_failure, parse_traceback
-from repobridge.context.simple_pack import Pack, files_pack, graph_pack
+from repobridge.context.anchors import Failure, parse_traceback
+from repobridge.context.prompt import PromptContext, files_context, graph_context
 from repobridge.graph.store import GraphStore
 from repobridge.graph.traversal import Graph
 from repobridge.ingestion.python_ast import index_repository
@@ -64,7 +64,7 @@ def run_thin_slice(
     *,
     context: str = "graph",
     budget: int = 6000,
-    depth: int = 2,
+    depth: int = 3,
     snapshot: str | None = None,
     out_dir: str | Path | None = None,
     run_id: str | None = None,
@@ -106,21 +106,21 @@ def run_thin_slice(
         record.update(status="skipped", reason="target test already passes", resolved=False)
         return _finish(record, started, out_dir, artifacts)
 
-    anchors = anchors_from_failure(graph, failure)
     record["failure"] = {
         "error": failure.summary,
         "frames": [f"{f.path}:{f.line} {f.function}" for f in failure.frames],
     }
-    record["anchors"] = [a.entity.qualified_name if a.entity else None for a in anchors]
     pack = (
-        graph_pack(graph, anchors, budget=budget, depth=depth)
+        graph_context(graph, test, before.output, budget=budget, depth=depth)
         if context == "graph"
-        else files_pack(graph, anchors, budget=budget)
+        else files_context(repo, failure, test, budget=budget)
     )
+    record["anchors"] = list(pack.anchors)
     record["pack"] = {
-        "items": list(pack.entity_names),
+        "items": list(pack.items),
         "tokens_est": pack.tokens,
-        "excluded": len(pack.bundle.excluded),
+        "excluded": pack.excluded,
+        "unresolved": list(pack.unresolved),
     }
 
     attempts = []
@@ -157,7 +157,7 @@ def _attempt(
     test: str,
     client: LLMClient,
     failure: Failure,
-    pack: Pack,
+    pack: PromptContext,
     failing_before: list,
     graph: Graph,
 ) -> dict[str, Any]:
