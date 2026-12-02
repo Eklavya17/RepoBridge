@@ -225,3 +225,47 @@ matched before (`evaluation/end_to_end.py`, ":" and "::" now separate names).
 Replay tests recorded before handoff pin `handoff="none"`. Next changes to test: tell the model
 not to repeat the earlier edit, and add the "failed, no diagnosis" arm to separate the two
 effects.
+
+## I3, first slice: follow the wrong value backward (2026-12-02)
+
+**Question:** does asking one narrow question per function find a root cause far from the crash?
+
+**Built:** a single-question scout (`agents/scout.py`), a minimal gate (`agents/gate.py`), a
+deterministic loop from the innermost traceback frame (`agents/coordinator.py`, `trace_origin`),
+in-memory summaries with invalidation (`memory/summaries.py`), and pinning of the traced chain in
+the pack (`graph_context(..., pinned=)`). Not built yet: Mode B seeds, row R2 end to end, parallel
+questions, CFG-order gate. Not connected to `run_thin_slice`.
+
+**Run:** `run_trace.py`, six fixtures, one run per model, replies in
+`tests/cassettes/trace_fixtures.json`. "Single" is one repair call with the C2 pack, scored on the
+root cause it names.
+
+| Model | Trace names the root cause | Root cause anywhere in the traced chain | Single, 0.4 budget | Single, 0.6 budget |
+|---|---|---|---|---|
+| `qwen2.5:1.5b` | 0/6 | 0/6 | 3/6 | 2/6 |
+| `gemma4:e4b` | 2/6 | 3/6 | 1/6 | 4/6 |
+
+Root cause in full source in the pack (traced by `gemma4:e4b`; budget as a share of the repo):
+
+| Budget | C2 | C2 with the traced chain pinned |
+|---|---|---|
+| 0.4 | 2/6 | 4/6 |
+| 0.6 | 3/6 | 5/6 |
+
+**What we learned**
+1. **The trace does not beat a single call at naming the root cause** (2/6 vs 4/6 at 0.6, 2/6 vs
+   1/6 at 0.4). R2 is not shown.
+2. **Pinning fixes two of the three fidelity misses** (`deep_chain_none`, `method_on_object`).
+   In `misleading_keyerror` the trace stopped one function early, at `read_rows`.
+3. **The 1.5B model answers `cannot_tell` at the first step every time**, though it names the root
+   cause in up to 3/6 when it sees the whole pack. Narrow questions did not help it here.
+4. **How the gemma traces failed:** `deep_chain_none` reached `settings` and then said
+   `cannot_tell`; `off_by_one_page` gave no lines for the failing test; `sibling_branch_none` named
+   the function it was already in as its caller. The gate rejected the last two.
+5. Bug found: `OllamaClient` had no output limit, so a model could generate until the client's
+   timeout. Now capped at 4096 tokens. This may be what the 2026-12-01 "hang" was; not confirmed.
+
+Six fixtures, one run each: direction, not a result.
+
+**Decision:** keep the gate, the summaries and pinning. The question format needs work before it
+goes into the pipeline.

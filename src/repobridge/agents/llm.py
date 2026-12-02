@@ -18,6 +18,8 @@ from dataclasses import asdict, dataclass
 from pathlib import Path
 from typing import Any, Protocol
 
+MAX_OUTPUT_TOKENS = 4096
+
 
 class LLMError(RuntimeError):
     pass
@@ -56,7 +58,14 @@ class OllamaClient:
             "messages": [{"role": "system", "content": system}, {"role": "user", "content": user}],
             "stream": False,
             "format": schema or "json",
-            "options": {"temperature": 0, "seed": 0, "num_ctx": self.num_ctx},
+            "options": {
+                "temperature": 0,
+                "seed": 0,
+                "num_ctx": self.num_ctx,
+                # Without a cap a small model can generate until the client gives up, which
+                # looks like a hang (2026-12-02). A cut reply fails JSON parsing, not the run.
+                "num_predict": MAX_OUTPUT_TOKENS,
+            },
         }
         req = urllib.request.Request(
             f"{self.host}/api/chat",

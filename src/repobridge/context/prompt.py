@@ -17,7 +17,7 @@ from pathlib import Path
 
 from repobridge.context.anchors import Failure, resolve_anchors
 from repobridge.context.bundle import build_bundle
-from repobridge.context.expansion import expand
+from repobridge.context.expansion import FEEDER, Node, expand
 from repobridge.context.issue import is_test_path, issue_anchors
 from repobridge.context.tokens import count_tokens
 from repobridge.core import ids
@@ -38,10 +38,16 @@ class PromptContext:
 
 
 def graph_context(
-    graph: Graph, test: str, traceback: str, budget: int = 6000, depth: int = 6
+    graph: Graph,
+    test: str,
+    traceback: str,
+    budget: int = 6000,
+    depth: int = 6,
+    pinned: tuple[str, ...] = (),
 ) -> PromptContext:
+    """``pinned``: entity IDs to keep first and in full, e.g. ``Trace.pins`` (I3)."""
     anchors = resolve_anchors(graph, names=[test], traceback=traceback)
-    return _graph_pack(graph, anchors.entities, budget, depth)
+    return _graph_pack(graph, anchors.entities, budget, depth, pinned)
 
 
 def issue_graph_context(
@@ -51,9 +57,14 @@ def issue_graph_context(
     return _graph_pack(graph, issue_anchors(graph, issue).entities, budget, depth)
 
 
-def _graph_pack(graph: Graph, anchor_entities, budget: int, depth: int) -> PromptContext:
+def _graph_pack(
+    graph: Graph, anchor_entities, budget: int, depth: int, pinned: tuple[str, ...] = ()
+) -> PromptContext:
     expansion = expand(graph, anchor_entities, max_depth=depth)
-    built = build_bundle(graph, expansion, token_budget=budget)
+    for eid in pinned:
+        if eid not in expansion.nodes:
+            expansion.nodes[eid] = Node(graph.store.entity(eid), FEEDER, 1)
+    built = build_bundle(graph, expansion, token_budget=budget, pinned=pinned)
     parts, names = [], []
     for item in built.bundle.items:
         e = graph.store.entity(item.ref)

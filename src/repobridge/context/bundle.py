@@ -60,7 +60,10 @@ def build_bundle(
     token_budget: int,
     question: str = "",
     order_id: str | None = None,
+    pinned: tuple[str, ...] = (),
 ) -> BuiltBundle:
+    """``pinned`` entity IDs (e.g. a traced value chain, origin first) come before everything
+    else, both for getting in and for full source. They must be in ``expansion``."""
     files: dict[str, list[str]] = {}
     full: dict[str, str] = {}
     sig: dict[str, str] = {}
@@ -73,6 +76,7 @@ def build_bundle(
         sig[eid] = signature_text(body)
 
     by_priority = sorted(expansion.nodes, key=lambda i: expansion.nodes[i].priority)
+    by_priority = list(dict.fromkeys([*pinned, *by_priority]))
     budget = token_budget - count_tokens(question)
 
     # 1. Signatures for as many entities as fit, highest priority first.
