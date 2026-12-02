@@ -3,6 +3,6 @@ area = "debugging"
 paper = "https://arxiv.org/abs/2405.15793"
 repo_url = "https://github.com/SWE-agent/SWE-agent"
 commit = "3ea751c087f32b16e039a2233dd6eefecef325d5"
-license = "TODO: check upstream LICENSE before running or redistributing"
+license = "MIT (LICENSE read at the pinned commit, 2026-12-02)"
 status = "pinned"   # todo | pinned | reproduced | adapted
 role = "General coding-agent baseline."
