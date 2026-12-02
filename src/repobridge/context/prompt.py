@@ -4,7 +4,8 @@
   along the call chain and its feeders, then the budgeted bundle (signatures upgraded to full
   source while the budget allows).
 - ``files_context``: the C0 baseline. Whole repository files ranked by BM25 against the error
-  and test name, added until the budget is used.
+  and test name, added until the budget is used. With ``traceback_first=True`` it is C0′: the
+  files named in the traceback come first (innermost frame first), then BM25.
 
 Both render each item with its file path and lines, because patches must name a real file.
 """
@@ -34,7 +35,7 @@ class PromptContext:
 
 
 def graph_context(
-    graph: Graph, test: str, traceback: str, budget: int = 6000, depth: int = 3
+    graph: Graph, test: str, traceback: str, budget: int = 6000, depth: int = 6
 ) -> PromptContext:
     anchors = resolve_anchors(graph, names=[test], traceback=traceback)
     expansion = expand(graph, anchors.entities, max_depth=depth)
@@ -62,13 +63,21 @@ def graph_context(
 
 
 def files_context(
-    repo: str | Path, failure: Failure, test: str, budget: int = 6000
+    repo: str | Path,
+    failure: Failure,
+    test: str,
+    budget: int = 6000,
+    traceback_first: bool = False,
 ) -> PromptContext:
     root = Path(repo)
     files, _ = discover_modules(root)
     docs = {rel.as_posix(): (root / rel).read_text(encoding="utf-8") for rel, _ in files}
+    ranked = bm25_rank(f"{failure.summary} {test}", docs)
+    if traceback_first:
+        first = [f.path for f in reversed(failure.frames) if f.path in docs]
+        ranked = list(dict.fromkeys([*first, *ranked]))
     parts, chosen, used, skipped = [], [], 0, 0
-    for path in bm25_rank(f"{failure.summary} {test}", docs):
+    for path in ranked:
         text = f"### {path}\n```python\n{docs[path]}\n```"
         cost = count_tokens(text)
         if used + cost > budget:

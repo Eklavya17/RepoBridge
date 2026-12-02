@@ -614,9 +614,7 @@ def index_repository(root: str | Path, snapshot: str, name_match: bool = True) -
     for mod in repo.modules.values():
         for d in mod.defs:
             add(d.parent, d.qualname, Relation.CONTAINS, None)
-    collectors = {
-        m.name: _CallCollector(repo, m, None, name_match) for m in repo.modules.values()
-    }
+    collectors = {m.name: _CallCollector(repo, m, None, name_match) for m in repo.modules.values()}
     for mod in repo.modules.values():
         for d in mod.defs:
             if d.kind is not EntityKind.CLASS:
@@ -702,9 +700,7 @@ def index_repository(root: str | Path, snapshot: str, name_match: bool = True) -
         "edges": len(edge_records),
         "builtin_calls_skipped": builtin_calls,
         "unresolved_edges": sum(not e.resolved for e in edge_records),
-        "name_matched_calls": sum(
-            e.attrs.get("via") == "unique_method_name" for e in edge_records
-        ),
+        "name_matched_calls": sum(e.attrs.get("via") == "unique_method_name" for e in edge_records),
     }
     for k in EntityKind:
         stats[f"kind.{k.value}"] = sum(e.kind is k for e in entities)

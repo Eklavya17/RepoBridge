@@ -3,9 +3,10 @@
 Instead of a fixed-radius neighbourhood, expansion is shaped by what a debugger would follow:
 
 1. **Spine**: the shortest call chain connecting the anchors (failing test -> crash site).
-2. **Feeders**: callees of spine entities, followed up to ``max_depth`` hops. These produce the
-   values the spine consumes, so a root cause far from the crash site is reached even when it
-   is many hops from the test.
+2. **Feeders**: callees of spine entities, followed up to ``max_depth`` hops (default 6). These
+   produce the values the spine consumes, so a root cause far from the crash site is reached
+   even when it is many hops from the test. The bundle's token budget, not the depth, decides
+   how much of this is kept (nearest first).
 3. **Context**: direct callers of spine entities that are not already included (other entry
    points and tests), kept for orientation only.
 
@@ -97,7 +98,7 @@ def _spine(graph: Graph, anchors: list[ProgramEntity], max_chain: int) -> list[s
 def expand(
     graph: Graph,
     anchors: list[ProgramEntity],
-    max_depth: int = 3,
+    max_depth: int = 6,
     max_nodes: int = 200,
     max_chain: int = 8,
 ) -> Expansion:

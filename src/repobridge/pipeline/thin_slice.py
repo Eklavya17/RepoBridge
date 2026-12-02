@@ -65,7 +65,7 @@ def run_thin_slice(
     *,
     context: str = "graph",
     budget: int = 6000,
-    depth: int = 3,
+    depth: int = 6,
     snapshot: str | None = None,
     out_dir: str | Path | None = None,
     run_id: str | None = None,
@@ -122,7 +122,9 @@ def run_thin_slice(
     pack = (
         graph_context(graph, test, before.output, budget=budget, depth=depth)
         if context == "graph"
-        else files_context(repo, failure, test, budget=budget)
+        else files_context(
+            repo, failure, test, budget=budget, traceback_first=context == "files_tb"
+        )
     )
     record["anchors"] = list(pack.anchors)
     record["pack"] = {

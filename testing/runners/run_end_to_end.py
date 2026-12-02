@@ -64,7 +64,7 @@ def main(argv: list[str] | None = None) -> int:
     g = ap.add_mutually_exclusive_group()
     g.add_argument("--record")
     g.add_argument("--replay")
-    ap.add_argument("--depth", type=int, default=3, help="feeder depth for the graph pack")
+    ap.add_argument("--depth", type=int, default=6, help="feeder depth for the graph pack")
     ap.add_argument(
         "--no-name-match", action="store_true", help="exact call resolution only (as in I1)"
     )
@@ -103,7 +103,7 @@ def main(argv: list[str] | None = None) -> int:
                 sc = rec.get("score", {})
                 row = {
                     "fixture": name,
-                    "context": "C2" if context == "graph" else "C0",
+                    "context": {"graph": "C2", "files": "C0", "files_tb": "C0p"}[context],
                     "budget": spec,
                     "budget_tokens": budget,
                     "pack_tokens": rec.get("pack", {}).get("tokens_est", 0),

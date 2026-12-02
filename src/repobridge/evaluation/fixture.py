@@ -20,6 +20,7 @@ class Fixture:
     graph: Graph
     ground_truth: dict
     files: dict[str, str] = field(default_factory=dict)  # repo-relative path -> source
+    _traceback: str | None = field(default=None, repr=False)
 
     @property
     def required(self) -> list[str]:
@@ -31,9 +32,31 @@ class Fixture:
 
     @property
     def anchors(self) -> list[str]:
-        """Where retrieval starts: the failing test and, if known, the crash site."""
+        """The failing test and the ground-truth crash site. Kept for the Stage C unit tests;
+        ladder runs start from the test and its real traceback instead (``traceback``)."""
         task = self.ground_truth["task"]
         return [a for a in (task.get("test"), task.get("crash_site")) if a]
+
+    @property
+    def node_id(self) -> str:
+        """The failing test as a pytest node ID (``tests/test_x.py::Class::test_y``)."""
+        parts = self.ground_truth["task"]["test"].split(".")
+        return "/".join(parts[:2]) + ".py::" + "::".join(parts[2:])
+
+    @property
+    def traceback(self) -> str:
+        """Output of running the failing test once, in a sandbox copy (cached). This is the
+        input every ladder run starts from, so no run is given ground truth beyond the test."""
+        if self._traceback is None:
+            from repobridge.verification.runners import Sandbox
+
+            with Sandbox(self.root) as box:
+                out = box.run_tests(self.node_id).output
+                # Point frames at the fixture, not the deleted sandbox copy.
+                for sandbox_root in {str(box.root), str(box.root.resolve())}:
+                    out = out.replace(sandbox_root, str(self.root))
+                self._traceback = out
+        return self._traceback
 
     @property
     def query(self) -> str:

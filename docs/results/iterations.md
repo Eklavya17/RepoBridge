@@ -71,3 +71,59 @@ GPT model through `openai:<model>`, or run them on a machine with a larger GPU.
 
 **Decision:** keep. The graph pack and pipeline go forward to I2. The baseline harness stays open
 as the first task of I2.
+
+## I2: do context packs beat plain search? (2026-12-01, context-only part)
+
+**Question:** with the same input for every run, does the graph pack (C2) keep more of the
+relevant code than plain search, at equal or fewer tokens?
+
+**Built**
+1. **Fair inputs.** Every ladder run now starts from the failing test and the output of
+   running it (`Fixture.traceback`). Graph runs take their anchors from that traceback; before
+   this, C1 and C2 were handed the ground-truth crash site while C0 got only a keyword query.
+2. **C0′** (`C0p`): the files named in the traceback first, then BM25. The fair plain-search
+   baseline, in the ladder (`build_c0p`) and end to end (`--context files_tb`).
+3. **Unique-method-name matching** in the graph (`ingestion/python_ast.py`): a call like
+   `pricer.unit_price()` on a value whose type is not tracked resolves to the one in-repo
+   method with that name. Names that builtin types also have (`get`, `items`, ...) and names
+   defined by more than one class stay unresolved. Edges are marked `via=unique_method_name`;
+   `name_match=False` gives exact resolution (Stage B tests use it).
+4. **Feeder depth 3 → 6.** The token budget, not the depth, now decides how much is kept.
+
+**Run:** `run_ladder.py --runs C0 C0p C1 C2 --budget-frac 0.4|0.6`, six fixtures, no LLM.
+Means over fixtures. "Root cause in full" = the root-cause function appears as full source,
+not only as a signature.
+
+| Budget | Run | Recall | Precision | Root cause in full | Tokens |
+|---|---|---|---|---|---|
+| 0.4 × repo | C0 | 0.33 | 0.61 | 0/6 | 127 |
+| | C0′ | 0.41 | 0.81 | 0/6 | 128 |
+| | C1 | 0.66 | 0.83 | 1/6 | 127 |
+| | C2 | 0.60 | 0.98 | 2/6 | 132 |
+| 0.6 × repo | C0 | 0.56 | 0.69 | 2/6 | 193 |
+| | C0′ | 0.60 | 0.78 | 0/6 | 193 |
+| | C1 | 0.88 | 0.78 | 2/6 | 195 |
+| | C2 | 0.86 | 0.85 | 3/6 | 177 |
+
+Ablations on C2 (same runs): depth 6 instead of 3 adds `off_by_one_page` (root cause 4 calls
+from the test). Name matching puts `Catalog.lookup` into the `method_on_object` pack; at these
+budgets it arrives only as a signature.
+
+**What we learned**
+1. **Exit criterion met on fixtures:** C2 recall is higher than C0′ at about the same tokens
+   (0.60 vs 0.41; 0.86 vs 0.60).
+2. **C2 does not beat the naive graph pack (C1) on recall.** Its gains over C1 are precision
+   (0.98 vs 0.83; 0.85 vs 0.78) and showing the root cause in full more often. Most of the
+   recall gain over plain search comes from the graph, not from the bundle policy.
+3. **Remaining miss: fidelity order.** The bundle upgrades functions to full source nearest
+   first, so under a tight budget the crash path is shown in full and the root cause, the
+   deepest feeder, only as a signature (`deep_chain_none`, `misleading_keyerror`,
+   `method_on_object`). Reordering for six fixtures would be tuning to the test set. The planned
+   fix is I3: a question at the crash site ("where does this value come from?") that follows
+   the data backward and asks for the source of one entity at a time.
+4. **Caveats.** Six small fixtures; budgets of 130–200 tokens; one ordering of ties. Not shown:
+   anything about real repositories. Row R1 on a benchmark subset still needs Docker
+   (`docs/evaluation.md` §6).
+
+**Decision:** keep all four changes. End-to-end check with the LLM is running
+(`tests/cassettes/e2e_i2.json`); I3 starts on the fidelity-order miss.
