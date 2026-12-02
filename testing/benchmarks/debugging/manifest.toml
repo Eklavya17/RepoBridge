@@ -1,19 +1,41 @@
-# Benchmarks for debugging. Pin a version and an explicit task subset before running.
+# Benchmarks for debugging (docs/evaluation.md §6). Pin a version and an explicit task subset
+# before running; never run "all" silently.
+#
+# Subsets are picked by testing/benchmarks/select_subset.py with a fixed rule and written to a
+# task list file next to this one. The task list file is the record of what was run; copy it to
+# another machine to run the same tasks there.
 
 [[benchmark]]
-name = "swe-bench-verified"
-source = "https://www.swebench.com"
-version = "TODO"
-subset = []   # explicit task IDs; never "all" silently
+name = "swe-bench-lite"
+dataset = "princeton-nlp/SWE-bench_Lite"   # Hugging Face, split "test", 300 tasks, 11 repos
+role = "head-to-head with ARISE (22.0% Pass@1 with Qwen2.5-Coder-32B) and SWE-agent"
+needs = "Docker; one environment image per (repo, version)"
+task_list = "swe-bench-lite-pilot.toml"   # written by select_subset.py
+status = "selection script ready; metadata not downloaded yet"
+
+[benchmark.selection]
+envs = 3     # (repo, version) groups, one per repo: bounds the images to build
+n = 20       # tasks
+seed = 527
 
 [[benchmark]]
-name = "swe-bench-pro"
-source = "TODO"
-version = "TODO"
-subset = []   # explicit task IDs; never "all" silently
+name = "swe-bench-pro-v2"
+dataset = "ScaleAI/SWE-bench_Pro"   # default config is V2: 642 tasks, 11 repos (+ HARD-51)
+role = "midterm plan (slide 8); harder, multi-language; Python tasks first"
+needs = "Docker; one prebuilt image per task (size not yet measured)"
+task_list = ""
+status = "after the Lite pilot"
+
+[[benchmark]]
+name = "loc-bench"
+dataset = "TODO: confirm source from the LocAgent repo (gersteinlab/LocAgent)"
+role = "localization only (Acc@k at file/function level); no execution, no Docker"
+task_list = ""
+status = "planned"
 
 [[benchmark]]
 name = "repodebug"
-source = "TODO"
-version = "TODO"
-subset = []   # explicit task IDs; never "all" silently
+dataset = "TODO: BUAA-IRIP-LLM release (arXiv 2509.04078)"
+role = "breadth; Python part only while the graph is Python-only; bugs are injected"
+task_list = ""
+status = "planned"

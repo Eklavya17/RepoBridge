@@ -28,3 +28,6 @@ testing/results/*
 .obsidian/
 .DS_Store
 Thumbs.db
+
+# Downloaded benchmark metadata (select_subset.py fetch); task lists stay tracked
+testing/benchmarks/*/data/
