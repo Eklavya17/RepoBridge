@@ -154,6 +154,41 @@ docker run --rm -v /var/run/docker.sock:/var/run/docker.sock -v <results dir>:/w
     --instance_ids <ids> --max_workers 1 --run_id <id> --timeout 1800
 ```
 
+### 6.8 Issue-text anchors on the pilot (2026-12-02)
+
+`src/repobridge/context/issue.py` finds anchors in issue text (frames, code-like names, file
+paths). `testing/runners/run_issue_anchors.py` measures localization only: no model, 6000-token
+budget, graph at each task's base commit. It is not connected to the repair pipeline yet.
+"Gold function" is a function the gold patch changes. 19 of the 20 tasks have one;
+`django__django-11964` changes none.
+
+| | Graph pack from issue anchors | BM25 over functions |
+|---|---|---|
+| Gold function in pack | **8/19** | **8/19** |
+| Found only by this method | 3 (django-12589, sympy-13647, sympy-13773) | 3 (django-12284, matplotlib-23987, sympy-14774) |
+
+- **The graph pack does not beat BM25 over functions.** They tie, and they find different tasks:
+  together 11/19. All 8 graph hits are at full source.
+- **Anchors:** the gold function is itself an anchor in 6/19. 4 of 20 issues give no anchor and
+  so an empty pack. In all 3 tasks with a traceback frame anchor, both methods hit.
+- **Whole-file BM25 (C0) is not a useful comparison here.** It puts a gold file in the pack in
+  2/20, but in 15/20 no gold file fits 6000 tokens at all. Ranking alone puts a gold file in the
+  top 1/5/10 in 6/13/16 of 20.
+- **File-level numbers for the graph pack** (12/20 contain some item from a gold file) are not
+  comparable with C0, which must hold the whole file.
+
+Limits:
+
+- n is 20 and one run. A one-task difference means nothing.
+- Two bugs were fixed after looking at the first pilot tasks: a module name in an import line
+  resolved to an unrelated function, and BM25 filled its pack with test files. So this pilot is
+  not a clean held-out test of the anchor rules.
+- `QuerySet.annotate`-style anchors fill the pack (200 nodes, 6000 tokens) without the gold
+  function, so an anchor match is not proof of relevance.
+
+Not tried, since tuning on these 20 tasks would overfit: combining the two rankings, using class
+mentions, and a BM25 fallback when there are no anchors.
+
 ## 7. Own cases where current systems fail
 
 Cases built so that baselines fail invite a cherry-picking objection. Rules:
