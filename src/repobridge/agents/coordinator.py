@@ -15,7 +15,7 @@ from typing import Any
 
 from repobridge.agents.gate import check_finding
 from repobridge.agents.llm import LLMClient, LLMError
-from repobridge.agents.scout import CALLEE, CALLER, CREATED, UNKNOWN, ask_scout, build_scout_pack
+from repobridge.agents.scout import CALLEE, CREATED, ask_scout, build_scout_pack
 from repobridge.context.anchors import Failure, entity_at
 from repobridge.core import ids
 from repobridge.core.schemas import (
@@ -43,6 +43,7 @@ class Step:
     target: str  # qualified name of the next function, or ""
     lines: tuple[int, ...]
     why: str
+    eliminated: bool = False  # the only option left, no model call
     reused: bool = False  # served from a summary, no model call
     rejected: list[str] = field(default_factory=list)  # gate reasons, first try
 
@@ -52,7 +53,7 @@ class Trace:
     steps: list[Step] = field(default_factory=list)
     chain: list[str] = field(default_factory=list)  # entity IDs, crash site first
     origin: str | None = None  # entity ID, only if a scout said created_here
-    stopped: str = ""  # created_here | cannot_tell | rejected | step_limit | too_large | ...
+    stopped: str = ""  # created_here | rejected | step_limit | too_large | ...
     calls: int = 0
     prompt_tokens: int = 0
     completion_tokens: int = 0
@@ -110,8 +111,8 @@ def trace_origin(
     )
     investigation = ids.new_id("INV", f"{graph.snapshot}|{entity.entity_id}|{failure.summary}")
     ask = (
-        f"The test fails while {entity.qualified_name} runs. Which value is wrong, and is it "
-        "created in this function?"
+        f"The test fails in {entity.qualified_name}. Where does the wrong value that makes it "
+        "fail come from?"
     )
     topic = _snake(f"origin_of_{failure.error_type or 'failure'}_{failure.message}")[:80]
     accepted: set[str] = set()
@@ -133,14 +134,11 @@ def trace_origin(
             out.origin = entity.entity_id
             out.stopped = CREATED
             return out
-        if step.answer == UNKNOWN:
-            out.stopped = UNKNOWN
-            return out
         came_from, entity = entity, graph.entity(step.target)
         how = "returned to" if step.answer == CALLEE else "passed to"
         ask = (
             f"A wrong value is {how} {came_from.qualified_name}. Reason given there: "
-            f"{step.why[:200]} Is that value created in {entity.qualified_name}?"
+            f"{step.why[:200]} Where does that value come from?"
         )
         # The same function can be asked about for different reasons.
         topic = _snake(f"{how}_{came_from.qualified_name}_{failure.error_type}")[:80]
@@ -170,6 +168,28 @@ def _answer(
     if pack is None:
         out.stopped = "too_large"
         return None
+    if not pack.options:
+        out.stopped = "no_source"  # a test whose calls are all unresolved or already examined
+        return None
+    if len(pack.options) == 1:
+        if pack.bundle.excluded:
+            out.stopped = "too_large"  # functions were dropped for budget: nothing is eliminated
+            return None
+        only = next(iter(pack.options.values()))
+        target = graph.store.entity(only.target) if only.target else None
+        why = "the only function left"
+        if pack.bundle.unresolved:
+            why += "; calls the analysis could not resolve: " + ", ".join(
+                u.removeprefix(ids.UNRESOLVED_PREFIX) for u in pack.bundle.unresolved
+            )
+        return Step(
+            entity.qualified_name,
+            only.answer,
+            target.qualified_name if target else "",
+            (),
+            why,
+            eliminated=True,
+        )
     request = ScoutRequest(
         order_id=order,
         investigation_id=investigation,
@@ -202,26 +222,25 @@ def _answer(
             )
             problems = check_finding(request, finding, pack.bundle, accepted)
         if not problems:
-            if got.answer in (CREATED, CALLEE, CALLER):
-                accepted.add(finding.finding_id)
-                used = [entity, *([target] if target else [])]
-                store.put(
-                    Summary(
-                        summary_id=ids.new_id("SUM", f"{order}|{question.property}"),
-                        entity=entity.entity_id,
-                        slot="return",
-                        property=question.property,
-                        status=Status.CHECKED,
-                        fingerprints={e.entity_id: e.fingerprint for e in used},
-                        conditions={
-                            "answer": got.answer,
-                            "target": got.target,
-                            "lines": list(got.lines),
-                            "why": got.why,
-                        },
-                        depends_on=(finding.finding_id,),
-                    )
+            accepted.add(finding.finding_id)
+            used = [entity, *([target] if target else [])]
+            store.put(
+                Summary(
+                    summary_id=ids.new_id("SUM", f"{order}|{question.property}"),
+                    entity=entity.entity_id,
+                    slot="return",
+                    property=question.property,
+                    status=Status.CHECKED,
+                    fingerprints={e.entity_id: e.fingerprint for e in used},
+                    conditions={
+                        "answer": got.answer,
+                        "target": got.target,
+                        "lines": list(got.lines),
+                        "why": got.why,
+                    },
+                    depends_on=(finding.finding_id,),
                 )
+            )
             return Step(
                 entity.qualified_name,
                 got.answer,

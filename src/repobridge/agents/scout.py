@@ -1,14 +1,13 @@
 """Single-question scout (I3): where does the wrong value in one function come from?
 
-The pack holds one function in full, with numbered lines, and the signatures of its direct
-callees and callers. The model picks one answer:
+The pack holds one function in full with numbered lines, its direct callees (full source while the
+budget allows, else the signature) and its direct callers (the lines that call it). The question
+is multiple choice: each callee, each caller, then the function itself. The reply schema only
+allows those options and lines of the function shown, and the gate checks the result again.
 
-- ``created_here``: this function makes the wrong value;
-- ``returned_by_callee`` / ``passed_by_caller``: it comes from one of the listed functions;
-- ``cannot_tell``.
-
-It must cite line numbers of the function shown. Answers outside the listed choices or lines are
-rejected here; the gate (``agents.gate``) checks the resulting finding against its bundle.
+- There is no "cannot tell" option: a 1.5B model chose it at every first step (2026-12-02).
+- A failing test is the specification, so it is never offered as the place that made the value.
+- With one option left, no question is needed.
 """
 
 import json
@@ -22,6 +21,7 @@ from repobridge.core import ids
 from repobridge.core.schemas import (
     BundleItem,
     ContextBundle,
+    EntityKind,
     Fidelity,
     ItemRole,
     ProgramEntity,
@@ -29,30 +29,26 @@ from repobridge.core.schemas import (
 )
 from repobridge.graph.traversal import Graph
 
-CREATED, CALLEE, CALLER, UNKNOWN = (
+CREATED, CALLEE, CALLER, UNREADABLE = (
     "created_here",
     "returned_by_callee",
     "passed_by_caller",
-    "cannot_tell",
+    "unreadable",
 )
 
 SYSTEM = (
     "You trace a wrong value backward through Python code, one function at a time. You see one "
-    "function and the names of the functions around it. Decide only whether this function "
-    "creates the wrong value, or receives it from one of the listed functions. A function that "
-    "merely uses or crashes on a wrong value did not create it. Reply with JSON only."
+    "function and the functions directly around it. Decide where the wrong value comes from: a "
+    "function it calls, a function that calls it, or this function itself. A function that only "
+    "passes on, uses or crashes on a wrong value did not make it. Reply with JSON only."
 )
 
-SCHEMA: dict[str, Any] = {
-    "type": "object",
-    "properties": {
-        "why": {"type": "string"},
-        "lines": {"type": "array", "items": {"type": "integer"}},
-        "answer": {"type": "string", "enum": [CREATED, CALLEE, CALLER, UNKNOWN]},
-        "target": {"type": "string"},
-    },
-    "required": ["why", "lines", "answer", "target"],
-}
+
+@dataclass(frozen=True)
+class Option:
+    answer: str  # CREATED, CALLEE or CALLER
+    target: str  # entity ID, "" for CREATED
+    text: str
 
 
 @dataclass(frozen=True)
@@ -60,18 +56,34 @@ class ScoutPack:
     entity: ProgramEntity
     bundle: ContextBundle
     text: str
-    callees: dict[str, str]  # qualified name -> entity ID (only those that fit the budget)
-    callers: dict[str, str]
+    options: dict[str, Option]  # "A", "B", ... in the order shown
 
 
 @dataclass(frozen=True)
 class ScoutAnswer:
     answer: str
-    target: str  # entity ID of the chosen function, "" for created_here / cannot_tell
+    target: str
     lines: tuple[int, ...]
     why: str
     reply: LLMReply
     problems: tuple[str, ...] = ()
+
+
+def answer_schema(pack: ScoutPack) -> dict[str, Any]:
+    span = pack.entity.span
+    return {
+        "type": "object",
+        "properties": {
+            "why": {"type": "string"},
+            "lines": {
+                "type": "array",
+                "minItems": 1,
+                "items": {"enum": list(range(span.start_line, span.end_line + 1))},
+            },
+            "choice": {"type": "string", "enum": list(pack.options)},
+        },
+        "required": ["why", "lines", "choice"],
+    }
 
 
 def _body(graph: Graph, e: ProgramEntity) -> list[str]:
@@ -109,29 +121,37 @@ def build_scout_pack(
     on_path = [c for c in caller_entities if c.entity_id in path_ids]
     caller_entities = on_path or caller_entities
 
-    sections, names = [], {}
-    for title, found, role in (
-        ("Functions it calls", callee_entities, ItemRole.ESSENTIAL),
-        ("Functions that call it", caller_entities, ItemRole.SUPPORTING),
+    sections = [head]
+    chosen: list[tuple[str, ProgramEntity, str]] = []
+    for title, found, answer, role in (
+        ("Functions it calls", callee_entities, CALLEE, ItemRole.ESSENTIAL),
+        ("Functions that call it", caller_entities, CALLER, ItemRole.SUPPORTING),
     ):
-        chosen: dict[str, str] = {}
         rows = []
         for e in sorted((e for e in found if e), key=lambda e: e.qualified_name):
             if e.entity_id in skip or e.entity_id == entity.entity_id:
                 continue
-            sig = signature_text(_body(graph, e))
-            where = call_lines.get(e.entity_id) if role is ItemRole.ESSENTIAL else None
-            note = f"  (called on line {', '.join(map(str, sorted(where)))})" if where else ""
-            row = f"- {e.qualified_name}{note}\n```python\n{sig}\n```"
-            cost = count_tokens(row)
-            if used + cost > budget:
+            src = _body(graph, e)
+            if answer == CALLEE:
+                at = sorted(call_lines.get(e.entity_id) or [])
+                note = f"called on line {', '.join(map(str, at))}" if at else "called here"
+                texts = [(Fidelity.FULL, "\n".join(src)), (Fidelity.SIGNATURE, signature_text(src))]
+            else:
+                at = _call_lines(graph, e, entity)
+                note = "passes values in"
+                shown = [graph.source_lines(e)[n - 1].strip() for n in at]
+                texts = [(Fidelity.SIGNATURE, "\n".join([src[0], *(f"    {x}" for x in shown)]))]
+            for fidelity, text in texts:
+                row = f"- {e.qualified_name}  ({note})\n```python\n{text}\n```"
+                cost = count_tokens(row)
+                if used + cost <= budget:
+                    used += cost
+                    items.append(BundleItem(e.entity_id, fidelity, role, cost))
+                    rows.append(row)
+                    chosen.append((answer, e, note))
+                    break
+            else:
                 excluded.append(e.entity_id)
-                continue
-            used += cost
-            items.append(BundleItem(e.entity_id, Fidelity.SIGNATURE, role, cost))
-            chosen[e.qualified_name] = e.entity_id
-            rows.append(row)
-        names[title] = chosen
         sections.append(f"## {title}\n" + ("\n".join(rows) or "- (none)"))
 
     unresolved = tuple(graph.unresolved_callees(entity.entity_id))
@@ -140,6 +160,13 @@ def build_scout_pack(
             "## Calls the analysis could not resolve\n"
             + ", ".join(u.removeprefix(ids.UNRESOLVED_PREFIX) for u in unresolved)
         )
+    options: dict[str, Option] = {}
+    for n, (answer, e, note) in enumerate(chosen):
+        verb = "returns it" if answer == CALLEE else "passes it in"
+        options[_key(n)] = Option(answer, e.entity_id, f"{e.qualified_name} {verb} ({note})")
+    if entity.kind is not EntityKind.TEST:
+        name = entity.qualified_name
+        options[_key(len(options))] = Option(CREATED, "", f"none of them: {name} itself makes it")
     # An entity that is both caller and callee appears once in the bundle.
     unique = {i.ref: i for i in reversed(items)}
     bundle = ContextBundle(
@@ -151,12 +178,20 @@ def build_scout_pack(
         excluded=tuple(x for x in dict.fromkeys(excluded) if x not in unique),
         unresolved=unresolved,
     )
-    return ScoutPack(
-        entity,
-        bundle,
-        "\n\n".join([head, *sections]),
-        names["Functions it calls"],
-        names["Functions that call it"],
+    return ScoutPack(entity, bundle, "\n\n".join(sections), options)
+
+
+def _key(n: int) -> str:
+    """A, B, ..., Z, A1, B1, ..."""
+    return chr(ord("A") + n % 26) + (str(n // 26) if n >= 26 else "")
+
+
+def _call_lines(graph: Graph, caller: ProgramEntity, callee: ProgramEntity) -> list[int]:
+    return sorted(
+        n
+        for g in graph.store.edges_from(caller.entity_id, Relation.CALLS, resolved=True)
+        if g.dst == callee.entity_id
+        for n in g.attrs.get("lines") or []
     )
 
 
@@ -166,47 +201,40 @@ def build_question_prompt(error: str, pack: ScoutPack, ask: str, rejected: list[
         if rejected
         else ""
     )
+    options = "\n".join(f"{k}: {o.text}" for k, o in pack.options.items())
     return (
         f"## Error in the failing test\n{error}\n\n{pack.text}\n\n## Question\n{ask}\n\n"
-        f"{again}## Answer format\n"
+        f"## Options\n{options}\n\n{again}## Answer format\n"
         "JSON with:\n"
         "- why: one sentence\n"
-        "- lines: line numbers in the function shown that support the answer\n"
-        f'- answer: "{CREATED}" if this function makes the wrong value, "{CALLEE}" if a function '
-        f'it calls returns it, "{CALLER}" if a caller passes it in, "{UNKNOWN}" otherwise\n'
-        "- target: the full name of that function, copied from the list above; empty for "
-        f"{CREATED} and {UNKNOWN}\n"
+        f"- lines: line numbers in {pack.entity.qualified_name} that support the answer\n"
+        "- choice: the letter of one option\n"
     )
 
 
 def ask_scout(
     client: LLMClient, error: str, pack: ScoutPack, ask: str, rejected: list[str]
 ) -> ScoutAnswer:
-    reply = client.complete(SYSTEM, build_question_prompt(error, pack, ask, rejected), SCHEMA)
+    reply = client.complete(
+        SYSTEM, build_question_prompt(error, pack, ask, rejected), answer_schema(pack)
+    )
     try:
         data = json.loads(reply.text)
-        answer, name = str(data["answer"]), str(data.get("target", "")).strip()
+        choice, why = str(data["choice"]), str(data["why"])
         lines = tuple(int(n) for n in data["lines"])
-        why = str(data["why"])
     except (json.JSONDecodeError, KeyError, TypeError, ValueError) as exc:
-        return ScoutAnswer(UNKNOWN, "", (), "", reply, (f"unreadable reply: {exc}",))
+        return ScoutAnswer(UNREADABLE, "", (), "", reply, (f"unreadable reply: {exc}",))
+    # The schema already forbids these, but not every client enforces a schema.
     problems = []
-    target = ""
-    if answer not in (CREATED, CALLEE, CALLER, UNKNOWN):
-        problems.append(f"answer {answer!r} is not one of the allowed answers")
-    elif answer in (CALLEE, CALLER):
-        offered = pack.callees if answer == CALLEE else pack.callers
-        hits = (
-            [i for q, i in offered.items() if q == name or q.endswith("." + name)] if name else []
-        )
-        if len(hits) == 1:
-            target = hits[0]
-        else:
-            problems.append(f"target {name!r} is not one function in the list for {answer}")
+    option = pack.options.get(choice)
+    if option is None:
+        problems.append(f"choice {choice!r} is not one of {', '.join(pack.options)}")
     span = pack.entity.span
     outside = [n for n in lines if not span.start_line <= n <= span.end_line]
     if outside:
         problems.append(f"lines {outside} are not in the function shown")
-    if not lines and answer != UNKNOWN:
+    if not lines:
         problems.append("no supporting lines were given")
-    return ScoutAnswer(answer, target, lines, why, reply, tuple(problems))
+    if option is None:
+        return ScoutAnswer(UNREADABLE, "", lines, why, reply, tuple(problems))
+    return ScoutAnswer(option.answer, option.target, lines, why, reply, tuple(problems))

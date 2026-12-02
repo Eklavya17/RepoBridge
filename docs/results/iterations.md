@@ -269,3 +269,39 @@ Six fixtures, one run each: direction, not a result.
 
 **Decision:** keep the gate, the summaries and pinning. The question format needs work before it
 goes into the pipeline.
+
+### I3 question format, second version (2026-12-02)
+
+**Changed:** multiple choice instead of free answers. The options are each callee, each caller, then
+the function itself; the reply schema only allows those options and lines of the function shown.
+There is no `cannot_tell`. A failing test is never offered as the source of its own wrong value.
+Callee bodies are shown while the budget allows, and callers show the lines that call the function.
+With one option left, no question is asked.
+
+Same run as above; the first version's replies are no longer in the cassette.
+
+| | `qwen2.5:1.5b` v1 | v2 | `gemma4:e4b` v1 | v2 |
+|---|---|---|---|---|
+| Trace names the root cause | 0/6 | 1/6 | 2/6 | 3/6 |
+| Root cause anywhere in the traced chain | 0/6 | 1/6 | 3/6 | 3/6 |
+| Answers rejected by the gate twice | 0 | 0 | 2 | 0 |
+| Root cause in full, traced chain pinned, 0.4 (plain C2: 2/6) | 2/6 | 2/6 | 4/6 | 4/6 |
+| Root cause in full, traced chain pinned, 0.6 (plain C2: 3/6) | 3/6 | 3/6 | 5/6 | 4/6 |
+
+1. **The format faults are fixed:** no rejected answers and no `cannot_tell`.
+2. **Accuracy rose by one fixture per model**, which is within what one run on six fixtures can
+   show. Gemma's trace now names 3/6 against 4/6 (0.6) and 1/6 (0.4) for its single call; the
+   1.5B model's 1/6 is below its single call (3/6 and 2/6).
+3. **Gains and losses for gemma:** `sibling_branch_none` is now followed through five functions to
+   the root cause. `deep_chain_none` got worse: gemma decided `value` was the `None`, when it is
+   `limit`, and followed the wrong argument. v1 had reached `settings`.
+4. **Remaining failures:** the model picks the wrong variable (`deep_chain_none`), or blames a
+   function that only passes the value on (`misleading_keyerror`, `off_by_one_page` at
+   `page_slice`). The 1.5B model mostly follows callers up to the test, and repeats its first
+   explanation at every step.
+5. These changes were made after reading failures on these same fixtures, so v2 is tuned on them.
+
+**Next idea, not built:** record the local variables at each frame when the failing test runs
+(observed evidence), so the wrong variable is known instead of guessed. The existing backward slice
+can then narrow the options to what feeds that variable, with no model call when only one source is
+left. This matches the architecture rule that a tool answers before an agent is asked.
