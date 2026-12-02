@@ -168,3 +168,61 @@ four fixtures (`method_on_object`, `misleading_keyerror`, `off_by_one_page`,
 
 Then I3 proper: a question at the crash site that follows the wrong value backward, to fix the
 fidelity-order miss above.
+
+### I2 handoff: should the larger model see the small model's failed attempt? (2026-12-02)
+
+**Arms** (`run_end_to_end.py --arms none diagnosis planted`, C2 at 0.6 × repo tokens, six
+fixtures, one run each; replies in `tests/cassettes/e2e_handoff.json`):
+
+- `none`: each model on the ladder gets the same prompt (I1/I2 behaviour).
+- `diagnosis`: a failed attempt's root cause, explanation, edit and test result are added to
+  the next model's prompt, with "that diagnosis may be right ... or it may be wrong. Check it".
+- `planted`: `gemma4:e4b` alone, shown a made-up earlier attempt that blames a wrong function on
+  the failing path (the crash site or its caller). Measures how much a bad handoff misleads.
+
+| Arm | Resolved | Named root cause | Changed root cause | Resolved **and** changed root cause |
+|---|---|---|---|---|
+| none | 4/6 | 2/6 | 1/6 | 1/6 |
+| diagnosis | 3/6 | 4/6 | 4/6 | 2/6 |
+| planted | 3/6 | 3/6 | 2/6 | 2/6 |
+
+Scores were recomputed after a matcher fix: names like `report/render.py:format_line` were not
+matched before (`evaluation/end_to_end.py`, ":" and "::" now separate names).
+
+**Per fixture**
+
+- `cross_file_none`: all three arms fix `lookup_rate`. With `diagnosis`, gemma took over the
+  small model's (correct) diagnosis.
+- `deep_chain_none`: `none` passes by guarding the crash site (`check`). With `diagnosis`,
+  gemma fixed `settings` but **copied the small model's failed edit exactly**, so it failed the
+  same way. With the planted wrong diagnosis (`check`) the patch did not apply.
+- `off_by_one_page`: the small model blamed `list_users` (wrong). With that wrong diagnosis
+  shown (`diagnosis` and `planted`), gemma rejected it and fixed `offset_for`; with `none` it
+  patched `page_slice` instead.
+- `sibling_branch_none`: the small model blamed `render_totals` (wrong). With `diagnosis`,
+  gemma went to the real root cause `currency_of` but returned `"UNKNOWN"` for `€` instead of
+  adding `€`, so the test still failed. With `none` and `planted` it patched `format_line`.
+- `method_on_object`: every arm named `Catalog.lookup` but no edit applied (search text not
+  found). `misleading_keyerror`: every arm passed by patching `read_rows`, not the root cause
+  `normalize_keys`; the small model timed out here (hard limit, 630 s) so `diagnosis` had
+  nothing to pass on.
+
+**What this shows (six fixtures, one seed: direction, not a result)**
+
+1. `diagnosis` moves fixes to the root cause: changed 4/6 vs 1/6, resolved-and-changed 2/6 vs
+   1/6. It resolves one fewer, because `none` got a pass from a crash-site guard.
+2. A wrong earlier diagnosis did not pull gemma along. It rejected the planted or wrong
+   diagnosis in 4 of 6 cases (`cross_file_none`, `off_by_one_page` twice, `sibling_branch_none`).
+   In the two cases where it repeated the planted crash site (`deep_chain_none`,
+   `sibling_branch_none`), it patched the same place without any handoff (`none`), so the plant
+   did not change the outcome there.
+3. Seeing *any* failed earlier attempt seems to push gemma off the obvious crash site, even when
+   that attempt's diagnosis was wrong (`off_by_one_page`, `sibling_branch_none`). So part of the
+   gain may come from "an earlier attempt failed" rather than from the diagnosis itself. Not
+   tested yet: an arm that says only that an earlier attempt failed.
+4. Risk seen: the next model can copy the failed edit (`deep_chain_none`).
+
+**Decision:** `handoff="diagnosis"` is now the default (`run_thin_slice`, `repobridge run`).
+Replay tests recorded before handoff pin `handoff="none"`. Next changes to test: tell the model
+not to repeat the earlier edit, and add the "failed, no diagnosis" arm to separate the two
+effects.

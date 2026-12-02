@@ -66,6 +66,8 @@ def test_changed_lines_of_replacement_and_insertion():
         ("shop/discount.lookup_rate", True),
         ("shop/discount.py.lookup_rate", True),
         ("lookup_rate", True),
+        ("shop/discount.py:lookup_rate", True),
+        ("shop/discount.py::lookup_rate", True),
         ("shop.pricing.apply_rate", False),
         ("", False),
     ],
@@ -103,7 +105,7 @@ def test_fixture_bug_and_recorded_fix(gt_path):
 # ------------------------------------------------- replay of the first fixture run (I1)
 
 CASSETTE = ROOT / "tests" / "cassettes" / "e2e_fixtures.json"
-# Recorded 2026-12-01 with depth 3 and exact call resolution (no name matching).
+# Recorded 2026-12-01 with depth 3, exact call resolution (no name matching), no handoff.
 I1_EXPECTED = {
     # (fixture, context, budget): (resolved, root_cause_touched)
     ("cross_file_none", "graph", "6000"): (True, True),
@@ -143,6 +145,7 @@ def test_i1_fixture_run_replays(key, tmp_path):
         budget=runner.resolve_budget(budget, repo),
         depth=3,
         name_match=False,
+        handoff="none",
         snapshot=runner.SNAP,
         ground_truth=gt,
     )

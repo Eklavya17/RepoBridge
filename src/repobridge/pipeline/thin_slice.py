@@ -12,9 +12,11 @@ larger model is only used when a smaller one fails.
 
 Handoff between ladder steps (``handoff``):
 
-- ``"none"`` (default): every model gets the same prompt and starts from scratch.
-- ``"diagnosis"``: each failed attempt's root cause, explanation, edit and test outcome are
-  added to the next model's prompt, with a note that the diagnosis may be wrong.
+- ``"none"``: every model gets the same prompt and starts from scratch (I1/I2 runs).
+- ``"diagnosis"`` (default since 2026-12-02): each failed attempt's root cause, explanation,
+  edit and test outcome are added to the next model's prompt, with a note that the diagnosis
+  may be wrong. On six fixtures it changed the root cause in 4/6 runs vs 1/6 for "none"
+  (docs/results/iterations.md, I2 handoff).
 
 ``planted_prior`` puts a given (usually deliberately wrong) earlier attempt in front of the
 first model. It exists only to measure how much a bad handoff misleads a model.
@@ -81,7 +83,7 @@ def run_thin_slice(
     run_id: str | None = None,
     ground_truth: dict[str, Any] | None = None,
     name_match: bool = True,
-    handoff: str = "none",
+    handoff: str = "diagnosis",
     planted_prior: PriorAttempt | None = None,
 ) -> dict[str, Any]:
     """Run the slice. If ``ground_truth`` is given (a fixture's ``ground_truth.toml``), each

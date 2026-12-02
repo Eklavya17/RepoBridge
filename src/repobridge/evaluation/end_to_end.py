@@ -52,9 +52,10 @@ def patched_entities(graph: Graph, diff: str) -> list[str]:
 
 
 def _normalize(name: str) -> str:
-    return (
-        name.strip().replace("/", ".").replace("\\", ".").replace(".py.", ".").removesuffix(".py")
-    )
+    """Models write the same function many ways: ``shop/discount.lookup_rate``,
+    ``shop/discount.py.lookup_rate``, ``report/render.py:format_line``, ``a/b.py::C.m``."""
+    n = name.strip().replace("::", ".").replace(":", ".").replace("/", ".").replace("\\", ".")
+    return n.replace(".py.", ".").removesuffix(".py")
 
 
 def names_match(predicted: str, truth: str) -> bool:

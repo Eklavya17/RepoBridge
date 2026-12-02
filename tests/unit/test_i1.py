@@ -207,7 +207,7 @@ def test_recorded_runs_replay_exactly(context, root_cause, patched):
         ReplayClient(CASSETTE, model="qwen2.5:1.5b"),
         ReplayClient(CASSETTE, model="gemma4:e4b"),
     ]
-    rec = run_thin_slice(REPO, TEST, clients, context=context, snapshot=SNAP)
+    rec = run_thin_slice(REPO, TEST, clients, context=context, snapshot=SNAP, handoff="none")
     assert rec["resolved"] and rec["model_used"] == "gemma4:e4b"
     assert rec["attempts"][0]["status"] != "resolved"  # the 1.5B model failed in both runs
     assert root_cause in rec["root_cause_predicted"] and rec["patch_files"] == [patched]
@@ -244,6 +244,8 @@ def test_cli_run_with_replay(tmp_path, capsys):
             "a" * 40,
             "--replay",
             str(CASSETTE),
+            "--handoff",
+            "none",  # recorded before handoff existed
             "--out",
             str(tmp_path),
         ]

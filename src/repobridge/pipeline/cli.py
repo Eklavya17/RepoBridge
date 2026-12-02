@@ -105,7 +105,7 @@ def add_run_command(sub) -> None:
     p.add_argument(
         "--handoff",
         choices=["none", "diagnosis"],
-        default="none",
+        default="diagnosis",
         help="diagnosis: show a failed attempt (root cause, edit, test result) to the next model",
     )
     p.add_argument("--snapshot", help="40-hex commit SHA (default: from git)")
