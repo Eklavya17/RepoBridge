@@ -6,7 +6,10 @@ function. Plain code decides everything except the answer itself: choices offere
 retry, no function examined twice, and a step limit. Accepted answers become summaries, so the
 same question on the same snapshot is not asked again.
 
-Not here yet: more than one open question, scouts in parallel, the ledger, Mode B seeds.
+With ``ledger`` (and ``evidence``) given, every question, scout reply, gate rejection and answer
+is appended to the investigation ledger (D.1), raw replies stored as evidence (D.3).
+
+Not here yet: more than one open question, scouts in parallel.
 """
 
 import re
@@ -30,6 +33,7 @@ from repobridge.core.schemas import (
     Budget,
     Claim,
     Confidence,
+    LedgerSection,
     ProgramEntity,
     Question,
     QuestionKind,
@@ -39,6 +43,8 @@ from repobridge.core.schemas import (
     Summary,
 )
 from repobridge.graph.traversal import Graph
+from repobridge.memory.evidence import EvidenceStore
+from repobridge.memory.ledger import Ledger
 from repobridge.memory.summaries import SummaryStore
 
 MAX_STEPS = 8
@@ -67,6 +73,7 @@ class Trace:
     completion_tokens: int = 0
     seconds: float = 0.0
     unsupported: list[str] = field(default_factory=list)  # claims the gate refused twice
+    investigation: str = ""
 
     @property
     def pins(self) -> tuple[str, ...]:
@@ -84,7 +91,57 @@ class Trace:
             "completion_tokens": self.completion_tokens,
             "seconds": round(self.seconds, 2),
             "unsupported": self.unsupported,
+            "investigation": self.investigation,
         }
+
+
+class _Log:
+    """Writes the trace to the ledger; does nothing without one."""
+
+    PRODUCER = "tracer"
+
+    def __init__(self, ledger, evidence, investigation: str, snapshot: str) -> None:
+        self.ledger, self.evidence = ledger, evidence
+        self.inv, self.snapshot = investigation, snapshot
+        self.task = ids.new_id("TASK", investigation)
+
+    def _add(self, section, type, refs=(), payload=None) -> str:
+        if self.ledger is None:
+            return ""
+        e = self.ledger.record(self.inv, section, type, self.PRODUCER, refs=refs, payload=payload)
+        return e.event_id
+
+    def open(self, question: str, entity: ProgramEntity) -> str:
+        return self._add(
+            LedgerSection.PLAN,
+            "question_opened",
+            (entity.entity_id,),
+            {"question": question, "entity": entity.qualified_name},
+        )
+
+    def close(self, opened: str, step: "Step") -> None:
+        if opened:
+            payload = {"answer": step.answer, "target": step.target, "why": step.why[:200]}
+            payload["by"] = (
+                "summary" if step.reused else "elimination" if step.eliminated else "scout"
+            )
+            self._add(LedgerSection.PLAN, "question_closed", (opened,), payload)
+
+    def observe(self, action: str, text: str, entity: ProgramEntity) -> None:
+        if self.ledger is None:
+            return
+        if self.evidence is None:
+            self._add(
+                LedgerSection.EXECUTION, "scout_reply", (entity.entity_id,), {"action": action}
+            )
+            return
+        ev = self.evidence.put(
+            self.task, self.PRODUCER, text, self.snapshot, entity_ids=(entity.entity_id,)
+        )
+        self._add(LedgerSection.EXECUTION, "observation", (ev.evidence_id,), {"action": action})
+
+    def act(self, type: str, payload: dict) -> None:
+        self._add(LedgerSection.EXECUTION, type, (), payload)
 
 
 def _snake(text: str) -> str:
@@ -108,6 +165,8 @@ def trace_origin(
     max_steps: int = MAX_STEPS,
     summaries: SummaryStore | None = None,
     observed: tuple[ObservedFrame, ...] | None = None,
+    ledger: Ledger | None = None,
+    evidence: EvidenceStore | None = None,
 ) -> Trace:
     """``observed``: local values recorded when the test failed. With them, the wrong variable is
     worked out from the crash line and only functions that can feed it are offered. Without them
@@ -122,6 +181,8 @@ def trace_origin(
         e.entity_id for f in failure.frames if (e := entity_at(graph, f.path, f.line)) is not None
     )
     investigation = ids.new_id("INV", f"{graph.snapshot}|{entity.entity_id}|{failure.summary}")
+    out.investigation = investigation
+    log = _Log(ledger, evidence, investigation, graph.snapshot)
     ask = (
         f"The test fails in {entity.qualified_name}. Where does the wrong value that makes it "
         "fail come from?"
@@ -144,6 +205,7 @@ def trace_origin(
         out.chain.append(entity.entity_id)
         if len(out.steps) >= max_steps:
             out.stopped = "step_limit"
+            log.act("trace_stopped", {"stopped": out.stopped})
             return out
         if criterion is not None:  # an answer found with narrowing is only reused with the same one
             names = ["return"] if criterion.names is None else sorted(criterion.names)
@@ -151,16 +213,20 @@ def trace_origin(
         question = Question(QuestionKind.SLOT_PROPERTY, entity.entity_id, "return", topic)
         narrowed = sources(graph, entity, criterion) if criterion is not None else None
         seen = {k: v for f in frames_of(entity, observed or ()) for k, v in f.values.items()}
+        opened = log.open(ask, entity)
         step = _answer(
             graph, client, out, store, question, entity, failure, ask, budget,
-            path_ids, frozenset(out.chain), investigation, accepted, narrowed, seen,
+            path_ids, frozenset(out.chain), investigation, accepted, narrowed, seen, log,
         )  # fmt: skip
         if step is None:
+            log.act("trace_stopped", {"stopped": out.stopped})
             return out
+        log.close(opened, step)
         out.steps.append(step)
         if step.answer == CREATED:
             out.origin = entity.entity_id
             out.stopped = CREATED
+            log.act("trace_stopped", {"stopped": out.stopped, "origin": entity.qualified_name})
             return out
         came_from, entity = entity, graph.entity(step.target)
         if observed:
@@ -184,7 +250,7 @@ def trace_origin(
 
 def _answer(
     graph, client, out, store, question, entity, failure, ask, budget,
-    path_ids, skip, investigation, accepted, narrowed, seen,
+    path_ids, skip, investigation, accepted, narrowed, seen, log,
 ) -> Step | None:  # fmt: skip
     hit = store.get(graph, question)
     if hit is not None:
@@ -249,6 +315,7 @@ def _answer(
         out.prompt_tokens += got.reply.prompt_tokens
         out.completion_tokens += got.reply.completion_tokens
         out.seconds += got.reply.seconds
+        log.observe(f"scout {entity.qualified_name} try {attempt}", got.reply.text, entity)
         problems = list(got.problems)
         target = graph.store.entity(got.target) if got.target else None
         if not problems:
@@ -288,6 +355,7 @@ def _answer(
                 got.why,
                 rejected=first,
             )
+        log.act("claim_rejected", {"entity": entity.qualified_name, "reasons": problems})
         rejected = problems
         first = first or problems
     out.unsupported.append(f"{entity.qualified_name}: {'; '.join(rejected)}")
