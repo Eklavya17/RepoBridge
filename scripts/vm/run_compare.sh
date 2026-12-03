@@ -33,6 +33,7 @@ DATA=$ROOT/testing/benchmarks/debugging/data
 TASKS=$ROOT/testing/benchmarks/debugging/swe-bench-lite-pilot.toml
 OUT=$ROOT/testing/results/arise_compare
 INST=$OUT/instances
+ACACHE=${RB_ARISE_CACHE:-$WORK/arise-cache}
 OVL=$OUT/overlays
 RBPY=$WORK/rb-venv/bin/python
 SWEPY=$WORK/swe-venv/bin/python
@@ -46,11 +47,20 @@ case "$TASKSEL" in
   *) FILTER=$TASKSEL ;;
 esac
 
-mkdir -p "$OUT" "$RUNS"
-if [ ! -f "$INST/instances.jsonl" ]; then
-  echo "== Building instances with RepoBridge context (pack budget $BUDGET tokens)"
-  (cd "$ROOT" && "$RBPY" testing/baselines/arise/make_instances.py --tasks "$TASKS" \
-    --data "$DATA/princeton-nlp__SWE-bench_Lite.jsonl" --repos "$DATA/repos" --out "$INST" --budget "$BUDGET")
+mkdir -p "$OUT" "$RUNS" "$ACACHE"
+# Builds only the selected tasks; tasks already in instances.jsonl are kept and skipped.
+# The pack budget is fixed per instance file: delete $INST to rebuild with another RB_PACK_BUDGET.
+echo "== Instances with RepoBridge context (pack budget $BUDGET tokens)"
+(cd "$ROOT" && "$RBPY" testing/baselines/arise/make_instances.py --tasks "$TASKS" \
+  --data "$DATA/princeton-nlp__SWE-bench_Lite.jsonl" --repos "$DATA/repos" --out "$INST" \
+  --budget "$BUDGET" --only "$FILTER")
+if [[ " $SYSTEMS " == *" S1 "* || " $SYSTEMS " == *" S2 "* ]]; then
+  echo "== ARISE graph cache ($ACACHE)"
+  mapfile -t IDS < <("$RBPY" -c "import json,re,sys
+for l in open(sys.argv[1]):
+    i = json.loads(l)['instance_id']
+    if re.fullmatch(sys.argv[2], i): print(i)" "$INST/instances.jsonl" "$FILTER")
+  bash "$ROOT/scripts/vm/prebuild_arise_cache.sh" "${IDS[@]}"
 fi
 "$RBPY" "$ROOT/testing/baselines/arise/make_overlays.py" "$ARISE/configs" "$OVL" >/dev/null
 
@@ -65,6 +75,8 @@ instances:
     pull: missing
     remove_container: true
     platform: linux/amd64
+    # ARISE's prebuilt graph (prebuild_arise_cache.sh); S0/S0R never call ARISE, so it is unused there.
+    docker_args: ["-v", "$ACACHE:/cache"]
 agent:
   tools:
     execution_timeout: 900

@@ -14,12 +14,15 @@ show the pack to the model.
 
 Writes ``instances.jsonl`` (for ``--instances.type file``) and ``gold.json`` (gold files and
 functions from the gold patch, used only by ``score_fl.py``; never shown to a model).
+``--only REGEX`` builds just the matching task IDs. Tasks already in ``instances.jsonl`` are kept
+and skipped, and both files are rewritten after every task, so an interrupted build resumes.
 Repos are clones named after the repository (``repos/django``); the base commit is checked out in
 place with ``git checkout -f``, so do not keep work in them.
 """
 
 import argparse
 import json
+import re
 import subprocess
 import tomllib
 from pathlib import Path
@@ -84,29 +87,47 @@ def main() -> None:
     ap.add_argument(
         "--budget", type=int, default=3000, help="pack tokens; ARISE prompt + pack must fit"
     )
+    ap.add_argument("--only", default="", help="regex; build only matching task IDs")
     args = ap.parse_args()
 
     wanted = [t["instance_id"] for t in tomllib.loads(Path(args.tasks).read_text())["task"]]
+    if args.only:
+        wanted = [i for i in wanted if re.fullmatch(args.only, i)]
     rows = {}
     for line in Path(args.data).read_text(encoding="utf-8").splitlines():
         r = json.loads(line)
         rows[r["instance_id"]] = r
     out = Path(args.out)
     out.mkdir(parents=True, exist_ok=True)
-    instances, golds = [], {}
+    inst_path, gold_path = out / "instances.jsonl", out / "gold.json"
+    instances, golds = {}, {}
+    if inst_path.exists() and gold_path.exists():
+        for line in inst_path.read_text(encoding="utf-8").splitlines():
+            i = json.loads(line)
+            instances[i["instance_id"]] = i
+        golds = json.loads(gold_path.read_text(encoding="utf-8"))
     for iid in wanted:
+        if iid in instances and iid in golds:
+            print(iid, "already built")
+            continue
         row = rows[iid]
         repo = Path(args.repos) / row["repo"].split("/")[1]
         inst, gold = build_one(row, repo, args.budget)
-        instances.append(inst)
-        golds[iid] = gold
-        print(iid, "pack items", len(gold["pack_items"]), "gold in pack", gold["gold_in_pack"])
-    (out / "instances.jsonl").write_text(
-        "".join(json.dumps(i) + "\n" for i in instances), encoding="utf-8"
-    )
-    (out / "gold.json").write_text(json.dumps(golds, indent=1) + "\n", encoding="utf-8")
-    hit = sum(g["gold_in_pack"] for g in golds.values())
-    print(f"{len(instances)} instances; gold function in the RepoBridge pack: {hit}")
+        instances[iid], golds[iid] = inst, gold
+        print(
+            iid,
+            "pack items",
+            len(gold["pack_items"]),
+            "gold in pack",
+            gold["gold_in_pack"],
+            flush=True,
+        )
+        inst_path.write_text(
+            "".join(json.dumps(i) + "\n" for i in instances.values()), encoding="utf-8"
+        )
+        gold_path.write_text(json.dumps(golds, indent=1) + "\n", encoding="utf-8")
+    hit = sum(golds[i]["gold_in_pack"] for i in wanted)
+    print(f"{len(wanted)} selected tasks built; gold function in the RepoBridge pack: {hit}")
 
 
 if __name__ == "__main__":

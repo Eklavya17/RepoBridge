@@ -14,6 +14,9 @@ set -euo pipefail
 ROOT=$(cd "$(dirname "$0")/../.." && pwd)
 WORK=${RB_WORK:-$HOME/rb-work}
 MODELS=${MODELS:-"gemma4:e4b"}
+# Measured on the 32-core m3.xl (gemma4:e4b, 11.7k-token prompt): 16 threads generate 7.6 tok/s,
+# 24 threads 5.2, 32 threads 3.3. Ollama's default uses every core, which is the slowest.
+THREADS=${RB_THREADS:-16}
 SWE=$ROOT/testing/prior_work/_upstream/debugging/swe-agent
 ARISE=$ROOT/testing/prior_work/_upstream/debugging/arise
 DATA=$ROOT/testing/benchmarks/debugging/data
@@ -73,21 +76,21 @@ for r in django/django matplotlib/matplotlib sympy/sympy; do
   [ -d "$d/.git" ] || git clone -q "https://github.com/$r" "$d"
 done
 
-step "Ollama models with a 16k context"
+step "Ollama models with a 16k context and $THREADS threads"
 for m in $MODELS; do
   tag=$(echo "$m" | tr ':' '-')-16k
-  if ! ollama list | awk '{print $1}' | grep -qx "$tag:latest"; then
-    ollama pull "$m"
-    printf 'FROM %s\nPARAMETER num_ctx 16384\n' "$m" > "$WORK/Modelfile"
-    ollama create "$tag" -f "$WORK/Modelfile"
-  fi
+  ollama show "$m" >/dev/null 2>&1 || ollama pull "$m"
+  # Recreated every run (cheap: no download) so a changed RB_THREADS takes effect.
+  printf 'FROM %s\nPARAMETER num_ctx 16384\nPARAMETER num_thread %s\n' "$m" "$THREADS" > "$WORK/Modelfile"
+  ollama create "$tag" -f "$WORK/Modelfile" >/dev/null
   echo "model ready: $tag"
 done
 
-step "ARISE tools work inside one task container"
-docker run --rm -v "$SWE/tools/arise:/src:ro" \
+step "ARISE tools work inside one task container (also caches sympy-13773's graph, ~25 min the first time)"
+mkdir -p "$WORK/arise-cache"
+docker run --rm -v "$SWE/tools/arise:/src:ro" -v "$WORK/arise-cache:/cache" \
   docker.io/swebench/sweb.eval.x86_64.sympy_1776_sympy-13773:latest \
-  bash -c 'cp -r /src /tmp/a && bash /tmp/a/install.sh >/dev/null && /tmp/a/bin/arise_search /testbed matmul | head -5' \
+  bash -c 'cp -r /src /tmp/a && bash /tmp/a/install.sh >/dev/null && /tmp/a/bin/arise_search /testbed matmul | head -5 && chmod -R a+rwX /cache' \
   || die "arise_search failed in the container; S1/S2 would run without their tools"
 
 step "Unit tests"
