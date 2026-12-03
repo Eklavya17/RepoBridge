@@ -19,9 +19,9 @@ from pathlib import Path
 
 BUDGET = "frac:0.6"
 METHODS = [
-    ("C0p", "Keyword file search", "(traditional)"),
     ("C2", "RepoBridge", "graph context"),
     ("C2T", "RepoBridge graph", "context + tracer"),
+    ("ARISE", "ARISE", "(not run yet)"),
 ]
 STEPS = [
     ("root_cause_in_pack", "Buggy function shown to the model", "#257de0"),
@@ -35,10 +35,14 @@ TOP, BOTTOM = 175, 470
 N = 6
 
 
-def counts(rows: list[dict], budget: str) -> dict[str, dict[str, int]]:
-    out: dict[str, dict[str, int]] = {}
+def counts(rows: list[dict], budget: str) -> dict[str, dict[str, int] | None]:
+    """None for a method with no runs: it is drawn as pending, never as zero."""
+    out: dict[str, dict[str, int] | None] = {}
     for ctx, *_ in METHODS:
         sel = [r for r in rows if r["context"] == ctx and r["budget"] == budget]
+        if not sel:
+            out[ctx] = None
+            continue
         c = {k: sum(bool(r[k]) for r in sel) for k, *_ in STEPS if k != "fixed"}
         c["fixed"] = sum(bool(r["resolved"] and r["root_cause_touched"]) for r in sel)
         c["n"] = len(sel)
@@ -109,6 +113,16 @@ def render(c: dict, b: dict, low: dict) -> str:
     for g, (ctx, l1, l2) in enumerate(METHODS):
         cx = x0 + group * g + group / 2
         start = cx - (len(STEPS) * bw + (len(STEPS) - 1) * gap) / 2
+        if c[ctx] is None:
+            span = len(STEPS) * bw + (len(STEPS) - 1) * gap
+            p.append(
+                f'<rect x="{start}" y="{BOTTOM - 3 * scale}" width="{span}" height="{3 * scale}" '
+                f'fill="none" stroke="{INK2}" stroke-width="1.5" stroke-dasharray="5 4" rx="4"/>'
+            )
+            p.append(text(cx, BOTTOM - 1.5 * scale + 4, "not run yet", 13, INK2, "middle"))
+            p.append(text(cx, BOTTOM + 22, l1, 13, INK, "middle", "600"))
+            p.append(text(cx, BOTTOM + 39, l2, 13, INK2, "middle"))
+            continue
         for s, (key, _, color) in enumerate(STEPS):
             bx = start + s * (bw + gap)
             h = c[ctx][key] * scale
@@ -135,8 +149,8 @@ def render(c: dict, b: dict, low: dict) -> str:
         p.append(text(rx + 18, ty + 70, small, 13, INK2))
     note = (
         f"At a 40% budget: graph context {low['C2']['fixed']}, graph context + tracer "
-        f"{low['C2T']['fixed']}, keyword search {low['C0p']['fixed']} fixed in the buggy function. "
-        "Test bugs and rules written by us; real-benchmark result pending (SWE-bench Lite vs. ARISE)."
+        f"{low['C2T']['fixed']} fixed in the buggy function. Test bugs and rules written by us. "
+        "ARISE runs on the test VM; its bars are added from that run."
     )
     p.append(text(40, H - 28, note, 12, INK2))
     p.append("</svg>")
@@ -158,6 +172,9 @@ def main() -> None:
         "|---|---|---|---|",
     ]
     for ctx, l1, l2 in METHODS:
+        if c[ctx] is None:
+            md.append(f"| {l1} {l2} | " + " | ".join("not run" for _ in STEPS) + " |")
+            continue
         cells = [f"{c[ctx][k]} ({low[ctx][k]})" for k, *_ in STEPS]
         md.append(f"| {l1} {l2} | " + " | ".join(cells) + " |")
     md += [
