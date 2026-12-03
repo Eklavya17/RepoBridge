@@ -1,0 +1,194 @@
+% RepoBridge architecture v1 (docs/architecture_v1.md), as of 2026-12-03.
+% Solid boxes are built; dashed boxes are planned.
+% Build: pdflatex repobridge_architecture_v1.tex
+\documentclass[border=12pt]{standalone}
+\usepackage[T1]{fontenc}
+\usepackage{lmodern}
+\usepackage{tikz}
+\usetikzlibrary{positioning, arrows.meta, fit, backgrounds, calc}
+
+\definecolor{cIn}{HTML}{5F5F5F}
+\definecolor{cGraph}{HTML}{2F7F7A}
+\definecolor{cAnchor}{HTML}{4F6D9A}
+\definecolor{cInv}{HTML}{B07D00}
+\definecolor{cPack}{HTML}{A0522D}
+\definecolor{cFix}{HTML}{8B3A62}
+\definecolor{cVer}{HTML}{B03A2E}
+\definecolor{cMem}{HTML}{1F5F8B}
+\definecolor{cLLM}{HTML}{3F4A5A}
+\definecolor{cEval}{HTML}{2E8B57}
+
+\begin{document}
+\begin{tikzpicture}[
+  font=\sffamily\small,
+  >={Stealth[length=2.6mm]},
+  flow/.style={->, very thick, draw=black!55},
+  loop/.style={->, very thick, dashed, draw=#1},
+  link/.style={<->, thick, draw=#1!70},
+  stage/.style={draw=#1, fill=#1!6, very thick, rounded corners=5pt, inner sep=7pt},
+  head/.style={fill=#1, text=white, font=\sffamily\bfseries, rounded corners=2pt,
+    minimum height=0.6cm, inner sep=4pt, anchor=north west},
+  box/.style={draw=#1, fill=white, thick, rounded corners=3pt, align=left,
+    font=\sffamily\footnotesize, inner sep=4pt, text width=4.6cm, anchor=north west},
+  plan/.style={box=#1, dashed},
+  wide/.style={text width=9.9cm},
+  store/.style={draw=#1, fill=#1!10, thick, rounded corners=3pt, align=left,
+    font=\sffamily\footnotesize, inner sep=5pt, text width=4.9cm},
+]
+
+% ------------------------------------------------------------------ title and inputs
+\node[font=\sffamily\bfseries\LARGE, anchor=west] (title) at (0,0) {RepoBridge: architecture v1};
+\node[font=\sffamily, anchor=north west, text=black!70] at (title.south west)
+  {Context management for repository-scale debugging, built on ARISE};
+
+\node[box=cIn, text width=4.6cm] (repo) at (0,-1.6)
+  {\textbf{Repository @ commit}\\ source, tests, git history};
+\node[box=cIn, text width=4.6cm] (task) at (5.3,-1.6)
+  {\textbf{Symptom}\\ issue text $\cdot$ failing test $\cdot$ traceback\\
+   or none (Mode B: bug hunting)};
+
+% ------------------------------------------------------------------ 0 ingest
+\node[head=cGraph] (h0) at (0,-3.3) {0\; Ingest};
+\node[box=cGraph] (i1) at ($(h0.south west)+(0,-0.15)$)
+  {\textbf{Python AST indexer}\\ files, classes, functions, methods, tests;\\
+   revision-scoped IDs \texttt{py:pkg.f@rev}; fingerprints};
+\node[box=cGraph] (i2) at ($(i1.north east)+(0.4,0)$)
+  {\textbf{Edges and slices}\\ \texttt{CALLS} (with lines) $\cdot$ \texttt{IMPORTS} $\cdot$
+   \texttt{INHERITS} $\cdot$ \texttt{TESTS};\\ backward slice, def-use};
+\begin{scope}[on background layer]
+  \node[stage=cGraph, fit=(h0)(i1)(i2)] (S0) {};
+\end{scope}
+
+% ------------------------------------------------------------------ 1 anchor
+\node[head=cAnchor] (h1) at ($(S0.south west)+(0.25,-0.7)$) {1\; Anchor};
+\node[box=cAnchor] (a1) at ($(h1.south west)+(0,-0.15)$)
+  {\textbf{From a symptom}\\ traceback frames $\to$ \texttt{entity\_at};\\
+   issue text: frames, code names, paths};
+\node[box=cAnchor] (a2) at ($(a1.north east)+(0.4,0)$)
+  {\textbf{Mode B, no symptom}\\ seeds: \texttt{.get(k)}, \texttt{return None},
+   fall-through;\\ forward taint to sinks, guards stop it};
+\begin{scope}[on background layer]
+  \node[stage=cAnchor, fit=(h1)(a1)(a2)] (S1) {};
+\end{scope}
+
+% ------------------------------------------------------------------ 2 localize + 3 investigate
+\node[head=cInv] (h2) at ($(S1.south west)+(0.25,-0.7)$) {2--3\; Localize and investigate};
+\node[box=cInv] (v1) at ($(h2.south west)+(0,-0.15)$)
+  {\textbf{Tracer / coordinator}\\ follows the wrong value back one function
+   at a time; observed values narrow the options; one question per step};
+\node[box=cInv] (v2) at ($(v1.north east)+(0.4,0)$)
+  {\textbf{Scout question}\\ multiple choice over callees, callers, ``made here'';
+   reply schema allows only offered options and lines};
+\node[box=cInv] (v3) at ($(v1.south west)+(0,-0.3)$)
+  {\textbf{Gate}\\ schema $\cdot$ choice offered $\cdot$ citations $\subseteq$ pack
+   $\cdot$ assumptions accepted;\\ one retry with the reason, then \emph{unsupported}};
+\node[box=cInv] (v4) at ($(v3.north east)+(0.4,0)$)
+  {\textbf{Summaries}\\ keyed by (entity@rev, slot, property);\\
+   reused only if fingerprints unchanged};
+\node[plan=cInv] (v5) at ($(v3.south west)+(0,-0.3)$)
+  {\textbf{Localizer scout} (E.1)\\ graph walk with an accept/reject pruner, $\le$ 10 steps;\\
+   \textbf{gate: CFG order} (E.3)};
+\node[plan=cInv] (v6) at ($(v5.north east)+(0.4,0)$)
+  {\textbf{Coordinator frontier} (E.4)\\ several open questions, \texttt{needs},
+   dedupe, cancel on refutation; analyst scouts (E.2)};
+\begin{scope}[on background layer]
+  \node[stage=cInv, fit=(h2)(v1)(v2)(v5)(v6)] (S2) {};
+\end{scope}
+
+% ------------------------------------------------------------------ 4 context pack
+\node[head=cPack] (h4) at ($(S2.south west)+(0.25,-0.7)$) {4\; Context pack (L3)};
+\node[box=cPack] (p1) at ($(h4.south west)+(0,-0.15)$)
+  {\textbf{Expansion}\\ anchor $\to$ call-chain spine $\to$ feeders $\to$ context;\\
+   pinned traced chain first (C2T)};
+\node[box=cPack] (p2) at ($(p1.north east)+(0.4,0)$)
+  {\textbf{Budgeted bundle}\\ full $\to$ signature before dropping;
+   closure check; \texttt{CB-}id, citations by ID};
+\begin{scope}[on background layer]
+  \node[stage=cPack, fit=(h4)(p1)(p2)] (S4) {};
+\end{scope}
+
+% ------------------------------------------------------------------ 5 confirm + repair
+\node[head=cFix] (h5) at ($(S4.south west)+(0.25,-0.7)$) {5\; Confirm and repair};
+\node[box=cFix] (r1) at ($(h5.south west)+(0,-0.15)$)
+  {\textbf{Model ladder}\\ \texttt{qwen2.5:1.5b} $\to$ \texttt{gemma4:e4b};\\
+   the small model's diagnosis is handed up};
+\node[box=cFix] (r2) at ($(r1.north east)+(0.4,0)$)
+  {\textbf{Reproducer} (Mode B)\\ model writes one pytest test; confirmed only by a
+   \texttt{None} error in the predicted function};
+\node[plan=cFix, wide] (r3) at ($(r1.south west)+(0,-0.3)$)
+  {\textbf{Fixer and ranker} (E.5): 5 sampled patches, ranked by regression tests, then the
+   reproduction test};
+\begin{scope}[on background layer]
+  \node[stage=cFix, fit=(h5)(r1)(r2)(r3)] (S5) {};
+\end{scope}
+
+% ------------------------------------------------------------------ 6 verify
+\node[head=cVer] (h6) at ($(S5.south west)+(0.25,-0.7)$) {6\; Verify};
+\node[box=cVer] (t1) at ($(h6.south west)+(0,-0.15)$)
+  {\textbf{Sandbox runner}\\ copy of the repo; failing test, then the suite};
+\node[box=cVer] (t2) at ($(t1.north east)+(0.4,0)$)
+  {\textbf{SWE-bench harness}\\ resolved / not, in the task's Docker image};
+\begin{scope}[on background layer]
+  \node[stage=cVer, fit=(h6)(t1)(t2)] (S6) {};
+\end{scope}
+
+% ------------------------------------------------------------------ main flow
+\draw[flow] (repo.south) -- (repo.south |- S0.north);
+\draw[flow] (task.south) -- (task.south |- S0.north);
+\draw[flow] (S0.south) -- (S0.south |- S1.north);
+\draw[flow] (S1.south) -- (S1.south |- S2.north);
+\draw[flow] (S2.south) -- (S2.south |- S4.north);
+\draw[flow] (S4.south) -- (S4.south |- S5.north);
+\draw[flow] (S5.south) -- (S5.south |- S6.north);
+\draw[loop=cVer] (S6.west) -- ++(-0.7,0) |- node[pos=0.25, above, sloped,
+  font=\sffamily\itshape\footnotesize] {rejected: back to investigate} (S2.west);
+
+% ------------------------------------------------------------------ shared state (right)
+\coordinate (R) at ($(S0.north east)+(1.6,0)$);
+\node[font=\sffamily\bfseries, anchor=north west] (rs) at (R) {Shared state};
+\node[store=cGraph, anchor=north west] (g) at ($(rs.south west)+(0,-0.2)$)
+  {\textbf{Graph store} (SQLite)\\ entities and edges per snapshot;\\
+   snapshots side by side};
+\node[store=cMem, anchor=north west] (l) at ($(g.south west)+(0,-0.35)$)
+  {\textbf{Investigation ledger} (append-only)\\ plan $\cdot$ strategy $\cdot$ execution
+   $\cdot$ postmortem events; never updated or deleted};
+\node[store=cMem, anchor=north west] (e) at ($(l.south west)+(0,-0.35)$)
+  {\textbf{Evidence store}\\ raw output once, under \texttt{EV-}id + one-line digest};
+\node[store=cMem, anchor=north west] (m) at ($(e.south west)+(0,-0.35)$)
+  {\textbf{Prompt rebuilt each turn}\\ from the ledger, no chat history; last 10 observations
+   raw, older as \texttt{EV-id: digest}; $\le$ 2K tokens};
+\node[store=cMem, anchor=north west, dashed] (f) at ($(m.south west)+(0,-0.35)$)
+  {\textbf{Memory across tasks} (F)\\ strategy edges, lessons, ghost hints};
+
+\node[font=\sffamily\bfseries, anchor=north west] (ls) at ($(f.south west)+(0,-0.6)$) {Models and messages};
+\node[store=cLLM, anchor=north west] (llm) at ($(ls.south west)+(0,-0.2)$)
+  {\textbf{LLM adapter}\\ Ollama / OpenAI-compatible; JSON schema replies;
+   record and replay (cassettes)};
+\node[store=cLLM, anchor=north west] (nlip) at ($(llm.south west)+(0,-0.35)$)
+  {\textbf{Envelopes}\\ typed records passed by ID; plain JSON or NLIP transport};
+
+\begin{scope}[on background layer]
+  \node[stage=cIn, fit=(rs)(g)(l)(e)(m)(f)(ls)(llm)(nlip)] (RS) {};
+\end{scope}
+\draw[link=cGraph] (S0.east) -- (S0.east -| RS.west);
+\draw[link=cMem] (S2.east) -- (S2.east -| RS.west);
+\draw[link=cLLM] (S5.east) -- (S5.east -| RS.west);
+
+% ------------------------------------------------------------------ evaluation (bottom)
+\node[head=cEval] (h7) at ($(S6.south west)+(0.25,-0.9)$) {Evaluation against ARISE (SWE-bench Lite)};
+\node[box=cEval, text width=15.9cm] (ev) at ($(h7.south west)+(0,-0.15)$)
+  {Same tasks, images and issue text for every system; only the prompt differs.\quad
+   \textbf{S0} SWE-agent, shell tools \quad \textbf{S0R} S0 + RepoBridge pack \quad
+   \textbf{S1} SWE-agent + ARISE tools \quad \textbf{S2} S1 + RepoBridge pack\\
+   Scored per task: function Hit@1/@5 (functions the gold patch changes), resolved, gold function
+   changed; paired by task (exact McNemar). Fixture ladder: C0$'$ files, C2 graph pack, C2T traced pack.};
+\begin{scope}[on background layer]
+  \node[stage=cEval, fit=(h7)(ev)] (S7) {};
+\end{scope}
+
+% ------------------------------------------------------------------ legend
+\node[box=black!60, text width=2.4cm, anchor=north east] (lb) at ($(RS.north east)+(0,1.6)$) {built};
+\node[plan=black!60, text width=2.4cm, anchor=north east] (lp) at ($(lb.south east)+(0,-0.15)$) {planned};
+
+\end{tikzpicture}
+\end{document}
