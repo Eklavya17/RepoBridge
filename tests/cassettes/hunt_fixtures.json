@@ -1,0 +1,37 @@
+{
+ "00b0b081e0231526f28910e4": {
+  "completion_tokens": 1220,
+  "model": "gemma4:e4b",
+  "prompt_tokens": 710,
+  "seconds": 117.17,
+  "text": "{\n    \"why\": \"Providing a record amount starting with an unsupported currency symbol (like '\u20ac') causes `report.money.currency_of` to return None, which then becomes a key in the totals dictionary. When `report.render.format_line` attempts to call `.lower()` on this None key, it fails.\",\n    \"test_code\": \"from report.sources import load_records\\nfrom report.pipeline import build_report\\n\\ndef test_none_currency_code_fails_formatting():\\n    # Input amount starts with '\u20ac', which is not handled by currency_of, making the code None.\\n    rows = [\\\"\u20ac50\\\"]\\n    # The failure occurs when format_line tries to call .lower() on the None code.\\n    build_report(rows)\"\n}"
+ },
+ "0b210b16c592ae9e0837807c": {
+  "completion_tokens": 1100,
+  "model": "gemma4:e4b",
+  "prompt_tokens": 747,
+  "seconds": 103.18,
+  "text": "{\n    \"why\": \"Providing a row with an unknown currency symbol (like '\u20ac') causes `report.money.currency_of` to return None, which is then passed as the `code` argument to `report.render.format_line`, causing an AttributeError when `.lower()` is called on None.\",\n    \"test_code\": \"from report.sources import load_records\\nfrom report.pipeline import build_report\\n\\ndef test_none_currency_code_fails_formatting():\\n    # Use a currency symbol not defined in report.money.currency_of (e.g., '\u20ac')\\n    rows = [\\\"\u20ac100\\\"]\\n    # This call will fail because the currency code derived from '\u20ac100' is None,\\n    # and format_line attempts to call .lower() on it.\\n    build_report(rows)\"\n}"
+ },
+ "4dfd0b5e8847cf50bf39497d": {
+  "completion_tokens": 1074,
+  "model": "gemma4:e4b",
+  "prompt_tokens": 584,
+  "seconds": 72.65,
+  "text": "{\n    \"why\": \"The value is None because providing an empty settings string causes `load` to return a settings dictionary that does not contain the 'discount' key, making `lookup_rate` return None.\",\n    \"test_code\": \"import pytest\\nfrom shop.pricing import total_price\\n\\ndef test_rate_none_causes_error():\\n    # Use items that result in a non-zero subtotal (e.g., 10 * 1 = 10)\\n    items = [(10, 1)]\\n    # Use an empty settings string to ensure the 'discount' key is missing\\n    settings_text = \\\"\\\"\\n    # This call is expected to fail because apply_rate receives rate=None\\n    total_price(items, settings_text)\"\n}"
+ },
+ "acedf8cc4c7473a8cd098b57": {
+  "completion_tokens": 1724,
+  "model": "gemma4:e4b",
+  "prompt_tokens": 478,
+  "seconds": 158.48,
+  "text": "{\n    \"why\": \"The input `kind=\\\"payment\\\"` causes `threshold_for` to call `limit(\\\"max_amount\\\")`, which fails because the mocked `settings()` dictionary does not contain the key `\\\"max_amount\\\"`, causing `limit` to return `None`, leading to a `TypeError` when comparing a float to None.\",\n    \"test_code\": \"import pytest\\nfrom app.validate import check\\n\\n# Note: This test assumes that the testing environment mocks app.config.settings()\\n# to return an empty dictionary {} for the duration of this test, ensuring that\\n# app.config.limit() returns None when called.\\n\\ndef test_check_fails_when_limit_is_none():\\n    # We use a large value (1000.0) to ensure the comparison `value > limit` is reached.\\n    # If limit is None, this comparison raises TypeError.\\n    check(\\\"payment\\\", 1000.0)\"\n}"
+ },
+ "de30a13d6e1efa64352b523a": {
+  "completion_tokens": 1062,
+  "model": "gemma4:e4b",
+  "prompt_tokens": 429,
+  "seconds": 102.85,
+  "text": "{\n    \"why\": \"The value becomes None when an SKU that is not present in the catalog's prices is passed to `Catalog.lookup`.\",\n    \"test_code\": \"from billing.catalog import Catalog\\nfrom billing.pricer import Pricer\\nfrom billing.invoice import line_total\\n\\ndef test_line_total_fails_on_missing_sku():\\n    # 1. Setup Catalog with limited prices\\n    catalog = Catalog(prices={'apple': 1.00})\\n    \\n    # 2. Setup Pricer using the catalog\\n    pricer = Pricer(catalog=catalog)\\n    \\n    # 3. Call line_total with a missing SKU ('banana') and a quantity (5)\\n    # This causes pricer.unit_price('banana') to return None, leading to None * 5.\\n    line_total(pricer, 'banana', 5)\\n\"\n}"
+ }
+}

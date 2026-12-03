@@ -339,3 +339,114 @@ Single repair call, same C2 pack: qwen 3/6 (0.4) and 2/6 (0.6); gemma 1/6 and 4/
 Six self-written fixtures, one run each, and v2 and v3 were both tuned on them. The one-fixture
 differences above are not evidence of a general gain. Whether a pinned pack gives better repairs is
 not measured.
+
+## I2 and I3 end to end on all six fixtures (2026-12-02)
+
+**Question:**
+- I2: does the graph pack beat plain search end to end?
+- I3, row R2: does pinning the traced chain help repair, especially when the root cause is far
+  from the crash site?
+
+**Run:**
+- `run_end_to_end.py --contexts files_tb graph traced --budgets frac:0.4 frac:0.6 --arms diagnosis`.
+- Six fixtures, one run per cell, ladder `qwen2.5:1.5b` → `gemma4:e4b`, handoff `diagnosis`.
+- Replies are in `tests/cassettes/e2e_i2_i3.json`. Summary: `testing/runners/summarize_e2e.py`.
+
+**The three contexts:**
+- C0′: traceback files, then BM25.
+- C2: graph pack.
+- C2T: the tracer runs first (`gemma4:e4b`, with observed values), then C2 with the traced chain
+  pinned in full. Its tokens include the tracer's.
+
+Three runs hit Ollama errors (two HTTP 500s, one 630 s timeout) and were rerun once. One of
+them was a C2T tracer.
+
+Per fixture: R = resolved, T = the final patch changed the root-cause function.
+
+| Fixture (calls crash → root) | C0′ 0.4 | C2 0.4 | C2T 0.4 | C0′ 0.6 | C2 0.6 | C2T 0.6 |
+|---|---|---|---|---|---|---|
+| cross_file_none (3) | R- | RT | RT | R- | RT | RT |
+| deep_chain_none (3) | R- | -- | -- | R- | -- | R- |
+| method_on_object (2) | -- | RT | R- | -- | -- | RT |
+| misleading_keyerror (3) | -- | -- | -- | -- | R- | R- |
+| off_by_one_page (4) | -- | RT | -- | -- | RT | RT |
+| sibling_branch_none (4) | -- | -- | -- | -- | -- | RT |
+
+| | C0′ 0.4 | C2 0.4 | C2T 0.4 | C0′ 0.6 | C2 0.6 | C2T 0.6 |
+|---|---|---|---|---|---|---|
+| Resolved | 2/6 | 3/6 | 2/6 | 2/6 | 3/6 | 6/6 |
+| Root cause in the pack | 0/6 | 6/6 | 6/6 | 0/6 | 6/6 | 6/6 |
+| Resolved **and** root cause changed | 0/6 | 3/6 | 1/6 | 0/6 | 2/6 | 4/6 |
+| Same, root cause 3+ calls away (5 fixtures) | 0/5 | 2/5 | 1/5 | 0/5 | 2/5 | 3/5 |
+| Prompt tokens, all six | 7,283 | 10,543 | 17,265 | 8,031 | 11,037 | 17,921 |
+| Model seconds, all six | 615 | 676 | 1,449 | 717 | 889 | 1,646 |
+
+**What it shows**
+1. **I2:** C2 beats plain search on root-cause fixes. C2 gets 3/6 (0.4) and 2/6 (0.6), C0′ gets 0/6
+   at both. C0′ never had the root cause in its pack. Every C0′ "resolved" is a crash-site patch.
+2. **I3, R2 is not shown.** The traced pack wins at 0.6 (4/6 vs 2/6) and loses at 0.4 (1/6 vs
+   3/6). On fixtures 3+ calls deep it gets 3/5 vs 2/5, and 1/5 vs 2/5. With one run per cell, a
+   one- or two-fixture swing in either direction is within run-to-run variation.
+3. **The pack is often not what decides the run.** Example: at 0.4 in `off_by_one_page`, gemma
+   followed the small model's wrong diagnosis (`list_users`) with the traced pack, and ignored it
+   with C2. The two packs both held the root cause.
+4. **The tracer is expensive:** about 1.6× the prompt tokens and 2× the model time of C2.
+5. **What the tracer itself did:**
+   - It reached the root cause in 4/6 (`cross_file_none`, `method_on_object`, `off_by_one_page`,
+     `sibling_branch_none`).
+   - `deep_chain_none` stops at `limit`, one call short.
+   - `misleading_keyerror` stops at the crash site.
+   - In `off_by_one_page` it now reaches `offset_for`, where the standalone v3 run stopped at
+     `page_slice`. The prompts differ (values from the pipeline's sandbox), so tracer answers are
+     not stable across runs either.
+
+**Verdict:**
+- I2's fixture criterion is met: C2 > C0′ on root-cause fixes at both budgets.
+- I3's first criterion (R2 beats R1 on chains longer than 2 calls) is **not met**: mixed, within
+  noise.
+- Repeated runs per cell are needed before either claim is reported. The I2 row on real tasks (R1
+  on SWE-bench) is still not run.
+
+## I3 Mode B: finding the planted bug with its tests hidden (2026-12-02)
+
+**Question:** with no failing test, can RepoBridge find a fixture's bug and prove it by running
+code?
+
+**Built:**
+- `context/seeds.py` (no model):
+  - Seeds: one-argument `x.get(k)`, `return None`, and fall-through returns.
+  - Followed forward through assignments, containers, returns and arguments, to arithmetic,
+    ordering comparisons, attribute access, indexing or iteration.
+  - `None` tests and `x or default` count as guards.
+- `agents/reproduce.py`:
+  - The model writes one pytest test from the suspect chain and its direct callees.
+  - It counts only if it fails with `TypeError`/`AttributeError`/`KeyError` in the predicted
+    function.
+- `pipeline/hunt.py` copies the repo without `tests/` before indexing.
+
+**Run:** `run_hunt.py --model ollama:gemma4:e4b` (top 3 suspects, 2 tries each). Replies are in
+`tests/cassettes/hunt_fixtures.json`.
+
+| Fixture | Suspects | First suspect ends at the crash site | Seed is the root cause | Confirmed by a generated test | Model calls |
+|---|---|---|---|---|---|
+| cross_file_none | 1 | yes | yes | **yes** | 1 |
+| deep_chain_none | 1 | yes | no: `limit`, one call from `settings` | **yes** | 1 |
+| method_on_object | 1 | yes | yes | **yes** | 1 |
+| sibling_branch_none | 1 | yes | yes | no | 2 |
+| misleading_keyerror | 0 | out of scope: no `None` source | | | 0 |
+| off_by_one_page | 0 | out of scope: wrong arithmetic | | | 0 |
+
+**What it shows:**
+1. **I3's Mode B criterion is met on 3 of the 4 fixtures it applies to.** The bug was found with
+   the tests hidden and proved by a failing generated test, with no false alarms.
+2. **`sibling_branch_none` failed for a visible reason.** Both generated tests passed `"€50"`,
+   but `parse_record` needs `"name, amount"`, and it is two calls off the chain, so the model
+   never saw it. Showing the callees of the chain's callees would likely fix this. Not changed
+   here, to avoid tuning to this fixture.
+3. **This is a weak test.** Each fixture repo has one `None` source and no other risky code, so
+   ranking is never tested: every hit is rank 1 of 1. The seed rules were also written after
+   seeing these fixtures.
+4. Two of six bug types (wrong key casing, off-by-one) need other seed kinds.
+
+Next for Mode B: run it on a real repository (one pilot task's repo at its base commit). There,
+seeds and suspects will number in the hundreds, and false alarms can be counted.

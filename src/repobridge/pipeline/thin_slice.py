@@ -5,6 +5,9 @@
 
 ``context="graph"`` uses the Stage C bundle (C2, our system). ``context="files"`` uses the C0
 baseline: whole files ranked by keyword search, with the same model, budget and prompt.
+``context="traced"`` (I3) first runs the tracer (``trace_origin``) with observed values and
+the largest model, then uses the C2 pack with the traced chain pinned in full. The tracer's
+calls and tokens are counted in the run's totals.
 
 Model ladder: pass several clients, smallest first. Each one gets a fresh copy of the repo;
 the first fix that makes the failing test pass without breaking other tests wins, so a
@@ -29,10 +32,12 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
+from repobridge.agents.coordinator import trace_origin
 from repobridge.agents.llm import LLMClient, LLMError
 from repobridge.agents.repair import PriorAttempt, propose_repair
 from repobridge.context.anchors import Failure, parse_traceback
 from repobridge.context.prompt import PromptContext, files_context, graph_context
+from repobridge.context.sources import ObservedFrame
 from repobridge.evaluation.end_to_end import names_match, score_attempt
 from repobridge.graph.store import GraphStore
 from repobridge.graph.traversal import Graph
@@ -41,6 +46,7 @@ from repobridge.ingestion.snapshot import git_snapshot
 from repobridge.verification.runners import Edit, EditError, Sandbox, TestResult
 
 HANDOFFS = ("none", "diagnosis")
+CONTEXTS = ("graph", "traced", "files", "files_tb")
 RUN_SCHEMA = "repobridge.run/v1"
 _FAILED = re.compile(r"^FAILED (\S+)")
 
@@ -90,6 +96,8 @@ def run_thin_slice(
     attempt is also scored on whether it named and patched the true root cause.
     ``name_match=False`` builds the graph with exact call resolution only (for ablations and for
     replaying runs recorded before name matching existed)."""
+    if context not in CONTEXTS:
+        raise ValueError(f"context must be one of {CONTEXTS}, not {context!r}")
     if handoff not in HANDOFFS:
         raise ValueError(f"handoff must be one of {HANDOFFS}, not {handoff!r}")
     ladder = clients if isinstance(clients, list) else [clients]
@@ -128,6 +136,10 @@ def run_thin_slice(
         before = box.run_tests(test)
         before_all = box.run_tests()
         failure = parse_traceback(before.output, box.root)
+        observed = ()
+        if context == "traced" and not before.passed:
+            _, frames = box.run_with_values(test)
+            observed = tuple(ObservedFrame(**f) for f in frames)
     record["before"] = {"target_passed": before.passed, "failing": failed_tests(before_all)}
     if before.passed:
         record.update(status="skipped", reason="target test already passes", resolved=False)
@@ -137,9 +149,25 @@ def run_thin_slice(
         "error": failure.summary,
         "frames": [f"{f.path}:{f.line} {f.function}" for f in failure.frames],
     }
+    pinned: tuple[str, ...] = ()
+    tracer = {"prompt_tokens": 0, "completion_tokens": 0, "seconds": 0.0}
+    if context == "traced":
+        trace = trace_origin(graph, failure, ladder[-1], observed=observed)
+        pinned = trace.pins
+        tracer = {
+            "model": ladder[-1].model,
+            "chain": [graph.entity(i).qualified_name for i in trace.chain],
+            "origin": graph.entity(trace.origin).qualified_name if trace.origin else "",
+            "stopped": trace.stopped,
+            "calls": trace.calls,
+            "prompt_tokens": trace.prompt_tokens,
+            "completion_tokens": trace.completion_tokens,
+            "seconds": round(trace.seconds, 2),
+        }
+        record["trace"] = tracer
     pack = (
-        graph_context(graph, test, before.output, budget=budget, depth=depth)
-        if context == "graph"
+        graph_context(graph, test, before.output, budget=budget, depth=depth, pinned=pinned)
+        if context in ("graph", "traced")
         else files_context(
             repo, failure, test, budget=budget, traceback_first=context == "files_tb"
         )
@@ -196,9 +224,11 @@ def run_thin_slice(
         explanation=final.get("explanation", ""),
         patch_files=final.get("patch_files", []),
         llm={
-            "prompt_tokens": sum(a.get("prompt_tokens", 0) for a in attempts),
-            "completion_tokens": sum(a.get("completion_tokens", 0) for a in attempts),
-            "seconds": round(sum(a.get("seconds", 0) for a in attempts), 2),
+            "prompt_tokens": sum(a.get("prompt_tokens", 0) for a in attempts)
+            + tracer["prompt_tokens"],
+            "completion_tokens": sum(a.get("completion_tokens", 0) for a in attempts)
+            + tracer["completion_tokens"],
+            "seconds": round(sum(a.get("seconds", 0) for a in attempts) + tracer["seconds"], 2),
         },
     )
     if final.get("error"):

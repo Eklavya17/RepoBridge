@@ -83,10 +83,11 @@ def add_run_command(sub) -> None:
     p.add_argument("--test", required=True, help="pytest node id of the failing test")
     p.add_argument(
         "--context",
-        choices=["graph", "files", "files_tb"],
+        choices=["graph", "traced", "files", "files_tb"],
         default="graph",
-        help="graph: Stage C bundle (C2, ours); files: whole files by keyword search (C0); "
-        "files_tb: traceback files first, then keyword search (C0p)",
+        help="graph: Stage C bundle (C2, ours); traced: tracer first, then C2 with the traced "
+        "chain pinned; files: whole files by keyword search (C0); files_tb: traceback files "
+        "first, then keyword search (C0p)",
     )
     p.add_argument(
         "--model",

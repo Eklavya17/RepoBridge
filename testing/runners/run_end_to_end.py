@@ -140,7 +140,11 @@ def main(argv: list[str] | None = None) -> int:
                         a.get("followed_prior") for a in rec.get("attempts") or []
                     ),
                     "planted": rec.get("planted_prior"),
-                    "context": {"graph": "C2", "files": "C0", "files_tb": "C0p"}[context],
+                    "context": {"graph": "C2", "traced": "C2T", "files": "C0", "files_tb": "C0p"}[
+                        context
+                    ],
+                    "trace_origin": rec.get("trace", {}).get("origin", ""),
+                    "trace_calls": rec.get("trace", {}).get("calls", 0),
                     "budget": spec,
                     "budget_tokens": budget,
                     "pack_tokens": rec.get("pack", {}).get("tokens_est", 0),

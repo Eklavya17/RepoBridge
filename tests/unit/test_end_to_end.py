@@ -151,3 +151,48 @@ def test_i1_fixture_run_replays(key, tmp_path):
     )
     assert rec["status"] != "llm_error", rec.get("error")
     assert (rec["resolved"], rec["score"]["root_cause_touched"]) == I1_EXPECTED[key]
+
+
+# --------------------------------------- replay of the I2/I3 run with the traced pack (R2)
+
+CASSETTE_I3 = ROOT / "tests" / "cassettes" / "e2e_i2_i3.json"
+# Recorded 2026-12-02: depth 6, name matching, handoff "diagnosis".
+I3_EXPECTED = {
+    # (fixture, context, budget): (trace origin, resolved, root_cause_touched)
+    ("method_on_object", "traced", "frac:0.6"): ("billing.catalog.Catalog.lookup", True, True),
+    ("method_on_object", "graph", "frac:0.6"): ("", False, False),
+    ("sibling_branch_none", "traced", "frac:0.6"): ("report.money.currency_of", True, True),
+}
+
+
+@pytest.mark.parametrize("key", sorted(I3_EXPECTED), ids=lambda k: "-".join(k))
+def test_i3_traced_run_replays(key):
+    import importlib.util
+
+    from repobridge.agents.llm import ReplayClient
+    from repobridge.pipeline.thin_slice import run_thin_slice
+
+    spec = importlib.util.spec_from_file_location(
+        "run_end_to_end", ROOT / "testing" / "runners" / "run_end_to_end.py"
+    )
+    runner = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(runner)
+
+    fixture, context, budget = key
+    gt_path = ROOT / "testing" / "fixtures" / fixture / "ground_truth.toml"
+    gt = tomllib.loads(gt_path.read_text(encoding="utf-8"))
+    repo = gt_path.parent / "repo"
+    clients = [ReplayClient(str(CASSETTE_I3), model=m) for m in ("qwen2.5:1.5b", "gemma4:e4b")]
+    rec = run_thin_slice(
+        repo,
+        runner.node_id(gt["task"]["test"]),
+        clients,
+        context=context,
+        budget=runner.resolve_budget(budget, repo),
+        snapshot=runner.SNAP,
+        ground_truth=gt,
+        handoff="diagnosis",
+    )
+    assert rec["status"] != "llm_error", rec.get("error")
+    origin = rec.get("trace", {}).get("origin", "")
+    assert (origin, rec["resolved"], rec["score"]["root_cause_touched"]) == I3_EXPECTED[key]

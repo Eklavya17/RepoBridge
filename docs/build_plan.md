@@ -10,6 +10,23 @@ Status as of **2026-11-30**: Stage A (contracts), Stage B (graph) and the commun
 
 ---
 
+## 0. Iterations (I0–I7)
+
+Restored from `45bb736` (iterative plan). Status as of 2026-12-02; numbers are in [`results/iterations.md`](results/iterations.md).
+
+| # | Question it answers | Build (components from §3) | Measure | Done when |
+|---|---|---|---|---|
+| **I0** ✅ | Can we represent a repo and pass messages? | Contracts, graph, slices, NLIP | Ground-truth queries on the fixture | Done: 147 tests pass |
+| **I1** ✅ (B0/B1 not run) | Does a thin end-to-end slice work? | `entity_at`; a simple pack (anchor plus callers and callees, full code, no ranking); LLM adapter with recorded replies (E0.1–E0.2); one LLM call that diagnoses and patches; run the test. **Also:** a harness that runs B0 and B1 on the same tasks (H.1) | Fixed or not, tokens, time, for us and for B0/B1 | The fixture bug is fixed end to end with a local model, and B0 and B1 each produce `run.json` on the dev subset |
+| **I2** ✅ on fixtures; R1 on SWE-bench not run | Do context packs beat plain search? | Grounding, linking, fidelity ladder, pins and completeness check (C.1–C.5) replacing the simple pack | C0 / C0′ / C1 / C2: recall, precision, tokens on fixtures; row **R1** on the dev subset | C2 has higher recall than C0′ at equal or fewer tokens. If not, fix ranking before I3 |
+| **I3** partly: R2 not shown (mixed); Mode B 3/4 `None` fixtures | Can we follow a bug across function calls? | Questions with `needs`, summaries with invalidation (F.1), a minimal gate; **Mode B seeds** on fixtures | Row **R2**; localization by call-chain depth; repeated analyses. Mode B: suspects found vs. confirmed on fixtures with the failing test hidden | R2 beats R1 on chains longer than 2 calls, and Mode B finds the planted fixture bug without its test |
+| **I4** | Do separate agents and the gate help, and at what cost? | Localizer, analyst, coordinator, full gate (E.1–E.4); ledger and masking (D.1–D.3) | Rows **R3, R3′, R3″, R4**; unsupported-claim rate; tokens against turns | Each row's effect is measured; components that don't help are dropped or tuned |
+| **I5** | Does it fix real bugs, and confirm new ones? | Fixer and verifier (E.5); generated inputs to confirm Mode B suspects; optional spec-based seeds (ProtocolGuard-style) | Row **R5** = full RepoBridge vs. B1 on the held-out set; Mode B: confirmed new bugs, false-positive rate | Held-out results reported, with McNemar tests |
+| **I6** (parallel, task branches) | Does the same core work for optimization and concurrency? | Area overlays and fixtures (Stage G), plugged into whichever core iteration is on `main` | Area metrics; how much of the core is reused unchanged | Each area fixture passes end to end |
+| **I7** (after the report) | Does memory across tasks help? | Strategy memory with k = 1 and ghost hints (F.2–F.3) | Row **R6**, k = 0 vs. k = 1 | Reported either way |
+
+---
+
 ## 1. What the papers say, in one table
 
 | Need in RepoBridge | Mechanism to borrow | Source | What they report | How we adopt it |
