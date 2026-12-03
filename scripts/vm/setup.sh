@@ -7,7 +7,8 @@
 # Needs: Linux x86-64, docker (usable without sudo), git, python3 >= 3.11, curl, and Ollama
 # already installed and running (https://ollama.com). It installs nothing system-wide: three
 # virtualenvs under $RB_WORK (default ~/rb-work), pinned SWE-agent and ARISE clones, the
-# SWE-bench Lite task data, three repository clones, and Ollama models with a 16k context.
+# SWE-bench Lite task data, three repository clones, and Ollama models with an RB_CTX-token context
+# (default 32768).
 # Safe to rerun: finished steps are skipped.
 set -euo pipefail
 
@@ -17,6 +18,9 @@ MODELS=${MODELS:-"gemma4:e4b"}
 # Measured on the 32-core m3.xl (gemma4:e4b, 11.7k-token prompt): 16 threads generate 7.6 tok/s,
 # 24 threads 5.2, 32 threads 3.3. Ollama's default uses every core, which is the slowest.
 THREADS=${RB_THREADS:-16}
+# 16k was too small: S2 (ARISE prompt + 3000-token RepoBridge block) ran out of context at step 7
+# of the smoke test. gemma4 supports far more; 32k costs only RAM. run_compare.sh must use the same RB_CTX.
+CTX=${RB_CTX:-32768}
 SWE=$ROOT/testing/prior_work/_upstream/debugging/swe-agent
 ARISE=$ROOT/testing/prior_work/_upstream/debugging/arise
 DATA=$ROOT/testing/benchmarks/debugging/data
@@ -76,12 +80,12 @@ for r in django/django matplotlib/matplotlib sympy/sympy; do
   [ -d "$d/.git" ] || git clone -q "https://github.com/$r" "$d"
 done
 
-step "Ollama models with a 16k context and $THREADS threads"
+step "Ollama models with a $CTX-token context and $THREADS threads"
 for m in $MODELS; do
-  tag=$(echo "$m" | tr ':' '-')-16k
+  tag=$(echo "$m" | tr ':' '-')-$((CTX / 1024))k
   ollama show "$m" >/dev/null 2>&1 || ollama pull "$m"
   # Recreated every run (cheap: no download) so a changed RB_THREADS takes effect.
-  printf 'FROM %s\nPARAMETER num_ctx 16384\nPARAMETER num_thread %s\n' "$m" "$THREADS" > "$WORK/Modelfile"
+  printf 'FROM %s\nPARAMETER num_ctx %s\nPARAMETER num_thread %s\n' "$m" "$CTX" "$THREADS" > "$WORK/Modelfile"
   ollama create "$tag" -f "$WORK/Modelfile" >/dev/null
   echo "model ready: $tag"
 done

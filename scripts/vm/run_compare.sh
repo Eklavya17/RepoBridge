@@ -38,7 +38,8 @@ ACACHE=${RB_ARISE_CACHE:-$WORK/arise-cache}
 OVL=$OUT/overlays
 RBPY=$WORK/rb-venv/bin/python
 SWEPY=$WORK/swe-venv/bin/python
-TAG=$(echo "$MODEL" | tr ':' '-')-16k
+CTX=${RB_CTX:-32768}   # the same RB_CTX as setup.sh used
+TAG=$(echo "$MODEL" | tr ':' '-')-$((CTX / 1024))k
 RUNS=$OUT/runs/$MODE-$TAG
 
 case "$TASKSEL" in
@@ -94,7 +95,7 @@ agent:
     per_instance_cost_limit: 0
     total_cost_limit: 0
     per_instance_call_limit: $CALLS
-    max_input_tokens: 12000
+    max_input_tokens: $((CTX - 4096 - 1024))   # context minus max_tokens and a margin
     completion_kwargs: {max_tokens: 4096}
   history_processors: []
   tools:
