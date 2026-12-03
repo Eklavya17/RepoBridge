@@ -27,6 +27,7 @@ ROOT=$(cd "$(dirname "$0")/../.." && pwd)
 WORK=${RB_WORK:-$HOME/rb-work}
 BUDGET=${RB_PACK_BUDGET:-3000}
 CALLS=${RB_CALL_LIMIT:-30}
+PARSER=${RB_PARSER:-thought_action}
 SWE=$ROOT/testing/prior_work/_upstream/debugging/swe-agent
 ARISE=$ROOT/testing/prior_work/_upstream/debugging/arise
 DATA=$ROOT/testing/benchmarks/debugging/data
@@ -95,6 +96,13 @@ agent:
     max_input_tokens: 12000
     completion_kwargs: {max_tokens: 4096}
   history_processors: []
+  tools:
+    # Same parser for every system. ARISE's fl.yaml/apr.yaml use single_bash_code_block, which
+    # accepts only a block labelled bash; gemma4:e4b labels its blocks shell and was stopped at
+    # step 1 after three requeries (smoke test, 2026-12-03). thought_action runs the last code
+    # block, whatever its label. RB_PARSER=single_bash_code_block restores ARISE's choice.
+    parse_function:
+      type: $PARSER
 EOF
 
 overlays() {  # overlays <system>
