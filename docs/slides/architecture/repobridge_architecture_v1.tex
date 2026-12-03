@@ -37,9 +37,9 @@
 ]
 
 % ------------------------------------------------------------------ title and inputs
-\node[font=\sffamily\bfseries\LARGE, anchor=west] (title) at (0,0) {RepoBridge: architecture v1};
-\node[font=\sffamily, anchor=north west, text=black!70] at (title.south west)
-  {Context management for repository-scale debugging, built on ARISE};
+\node[anchor=north west, align=left, inner sep=0pt] (title) at (0,0.6)
+  {{\bfseries\LARGE RepoBridge: architecture v1}\[4pt]
+   {\color{black!70}Context management for repository-scale debugging (base system: ARISE)}};
 
 \node[box=cIn, text width=4.6cm] (repo) at (0,-1.6)
   {\textbf{Repository @ commit}\\ source, tests, git history};
@@ -172,7 +172,7 @@
 \end{scope}
 \draw[link=cGraph] (S0.east) -- (S0.east -| RS.west);
 \draw[link=cMem] (S2.east) -- (S2.east -| RS.west);
-\draw[link=cLLM] (S5.east) -- (S5.east -| RS.west);
+\draw[link=cLLM] (S5.east) -- ++(0.8,0) |- (llm.west);
 
 % ------------------------------------------------------------------ evaluation (bottom)
 \node[head=cEval] (h7) at ($(S6.south west)+(0.25,-0.9)$) {Evaluation against ARISE (SWE-bench Lite)};
@@ -187,8 +187,8 @@
 \end{scope}
 
 % ------------------------------------------------------------------ legend
-\node[box=black!60, text width=2.4cm, anchor=north east] (lb) at ($(RS.north east)+(0,1.6)$) {built};
-\node[plan=black!60, text width=2.4cm, anchor=north east] (lp) at ($(lb.south east)+(0,-0.15)$) {planned};
+\node[box=black!60, text width=1.6cm, align=center, anchor=north west] (lb) at (11.6,0.6) {built};
+\node[plan=black!60, text width=1.6cm, align=center, anchor=north west] (lp) at (13.9,0.6) {planned};
 
 \end{tikzpicture}
 \end{document}

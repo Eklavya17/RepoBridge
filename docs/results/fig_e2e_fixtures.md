@@ -1,8 +1,9 @@
-| Context | Budget | Test passes | Passes and root cause changed |
+With the failing test given (60% budget; 40% in brackets), out of 6:
+
+| Method | Buggy function shown to the model | Model named the buggy function | Fixed in the buggy function (test passes) |
 |---|---|---|---|
-| File search (C0′) | 40% | 2/6 | 0/6 |
-| File search (C0′) | 60% | 2/6 | 0/6 |
-| Graph pack (C2) | 40% | 3/6 | 3/6 |
-| Graph pack (C2) | 60% | 3/6 | 2/6 |
-| Traced pack (C2T) | 40% | 2/6 | 1/6 |
-| Traced pack (C2T) | 60% | 6/6 | 4/6 |
+| Keyword file search (traditional) | 0 (0) | 0 (0) | 0 (0) |
+| RepoBridge graph context | 6 (6) | 3 (3) | 2 (3) |
+| RepoBridge graph context + tracer | 6 (6) | 4 (2) | 4 (1) |
+
+Without a failing test (Mode B): 4 applicable bugs; flagged 4, proved 3, false alarms 0.

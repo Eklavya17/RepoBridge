@@ -1,0 +1,11 @@
+{
+ "source": "docs/results/iterations.md, section 'I3 Mode B' (run_hunt.py, gemma4:e4b, 2026-12-02; replies in tests/cassettes/hunt_fixtures.json). Regenerate the full file with run_hunt.py --replay.",
+ "rows": [
+  {"fixture": "cross_file_none", "suspects": 1, "hit_rank": 1, "confirmed": true, "other_confirmed": []},
+  {"fixture": "deep_chain_none", "suspects": 1, "hit_rank": 1, "confirmed": true, "other_confirmed": []},
+  {"fixture": "method_on_object", "suspects": 1, "hit_rank": 1, "confirmed": true, "other_confirmed": []},
+  {"fixture": "sibling_branch_none", "suspects": 1, "hit_rank": 1, "confirmed": false, "other_confirmed": []},
+  {"fixture": "misleading_keyerror", "suspects": 0, "hit_rank": null, "confirmed": false, "other_confirmed": []},
+  {"fixture": "off_by_one_page", "suspects": 0, "hit_rank": null, "confirmed": false, "other_confirmed": []}
+ ]
+}

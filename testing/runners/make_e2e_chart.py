@@ -1,128 +1,171 @@
-"""Results chart for the slides: end-to-end runs on the six fixtures, per context and budget.
+"""Results chart for the slides: bugs located, by method, on the six fixtures.
 
-    python testing/runners/make_e2e_chart.py testing/results/e2e/i2_i3/summary_merged.json \
+    python testing/runners/make_e2e_chart.py \
+        testing/results/e2e/i2_i3/summary_merged.json testing/results/hunt/hunt_model.json \
         docs/results/fig_e2e_fixtures.svg
 
-Plain SVG, no plotting library. Two bars per context: the failing test passes, and it passes
-with the root-cause function changed (a crash-site-only patch counts in the first, not the
-second). Palette: slots 1-2 of the dataviz reference palette, validated (orange is below 3:1 on
-white, so every bar carries its value).
+Left: with the failing test given, the same model and the same code budget (60% of the
+repository), three ways of choosing the code shown to the model. For each: the buggy function was
+shown, the model named it, and the fix changed it with the test passing.
+Right: Mode B (no failing test) on the fixtures whose bug is a value that can be None.
+
+Plain SVG, no plotting library. Palette: slots 1-3 of the dataviz reference palette, validated
+(orange and aqua are below 3:1 on white, so every bar carries its value). Also writes a .md table.
 """
 
 import json
 import sys
-from collections import defaultdict
 from pathlib import Path
 
-CONTEXTS = [("C0p", "File search (C0′)"), ("C2", "Graph pack (C2)"), ("C2T", "Traced pack (C2T)")]
-SERIES = [
-    ("resolved", "Test passes", "#f47230"),
-    ("fixed", "Test passes and the root-cause function is changed", "#257de0"),
+BUDGET = "frac:0.6"
+METHODS = [
+    ("C0p", "Keyword file search", "(traditional)"),
+    ("C2", "RepoBridge", "graph context"),
+    ("C2T", "RepoBridge graph", "context + tracer"),
 ]
-INK, INK2, GRID = "#191919", "#666666", "#e6e6e6"
-W, H = 1000, 560
-TOP, BOTTOM = 180, 470
+STEPS = [
+    ("root_cause_in_pack", "Buggy function shown to the model", "#257de0"),
+    ("root_cause_named", "Model named the buggy function", "#f47230"),
+    ("fixed", "Fixed in the buggy function (test passes)", "#00b894"),
+]
+NONE_FIXTURES = ["cross_file_none", "deep_chain_none", "method_on_object", "sibling_branch_none"]
+INK, INK2, GRID, TILE = "#191919", "#666666", "#e6e6e6", "#f3f3f3"
+W, H = 1120, 600
+TOP, BOTTOM = 175, 470
 N = 6
 
 
-def tallies(rows: list[dict]) -> dict:
-    out: dict = defaultdict(lambda: {"resolved": 0, "fixed": 0, "n": 0})
-    for r in rows:
-        t = out[(r["context"], str(r["budget"]).removeprefix("frac:"))]
-        t["n"] += 1
-        t["resolved"] += bool(r["resolved"])
-        t["fixed"] += bool(r["resolved"] and r["root_cause_touched"])
+def counts(rows: list[dict], budget: str) -> dict[str, dict[str, int]]:
+    out: dict[str, dict[str, int]] = {}
+    for ctx, *_ in METHODS:
+        sel = [r for r in rows if r["context"] == ctx and r["budget"] == budget]
+        c = {k: sum(bool(r[k]) for r in sel) for k, *_ in STEPS if k != "fixed"}
+        c["fixed"] = sum(bool(r["resolved"] and r["root_cause_touched"]) for r in sel)
+        c["n"] = len(sel)
+        out[ctx] = c
     return out
 
 
-def bar(x: float, y: float, w: float, h: float, color: str) -> str:
-    """Column with a 4px rounded top, square at the baseline."""
+def mode_b(hunt: list[dict]) -> dict[str, int]:
+    rows = {r["fixture"]: r for r in hunt}
+    applicable = [rows[f] for f in NONE_FIXTURES if f in rows]
+    false_alarms = sum(len(r["other_confirmed"]) for r in hunt) + sum(
+        r["suspects"] for r in hunt if r["fixture"] not in NONE_FIXTURES
+    )
+    return {
+        "applicable": len(applicable),
+        "flagged": sum(r["hit_rank"] == 1 for r in applicable),
+        "proved": sum(r["confirmed"] for r in applicable),
+        "false_alarms": false_alarms,
+    }
+
+
+def column(x: float, h: float, w: float, color: str) -> str:
+    """Bar with a 4px rounded top, square at the baseline; a 1px stub for zero."""
     if h <= 0:
         return f'<rect x="{x}" y="{BOTTOM - 1}" width="{w}" height="1" fill="{color}"/>'
-    r = min(4, h)
+    y, r = BOTTOM - h, min(4, h)
     return (
         f'<path d="M{x},{BOTTOM} V{y + r} Q{x},{y} {x + r},{y} H{x + w - r} '
         f'Q{x + w},{y} {x + w},{y + r} V{BOTTOM} Z" fill="{color}"/>'
     )
 
 
-def render(t: dict) -> str:
-    budgets = sorted({b for _, b in t})
-    scale = (BOTTOM - TOP) / N
-    parts = [
+def text(x, y, s, size=13, color=INK, anchor="start", weight="normal") -> str:
+    return (
+        f'<text x="{x}" y="{y}" font-size="{size}" fill="{color}" text-anchor="{anchor}" '
+        f'font-weight="{weight}">{s}</text>'
+    )
+
+
+def render(c: dict, b: dict, low: dict) -> str:
+    p = [
         f'<svg xmlns="http://www.w3.org/2000/svg" width="{W}" height="{H}" viewBox="0 0 {W} {H}" '
         'font-family="Segoe UI, Helvetica, Arial, sans-serif">',
         f'<rect width="{W}" height="{H}" fill="#ffffff"/>',
-        f'<text x="40" y="44" font-size="22" font-weight="600" fill="{INK}">'
-        "Fixing planted bugs: 6 small test repositories</text>",
-        f'<text x="40" y="70" font-size="14" fill="{INK2}">gemma4:e4b with a qwen2.5:1.5b '
-        "diagnosis handed up; one run per setting; bugs fixed out of 6</text>",
-    ]
+        text(40, 44, "Bugs located, by method: 6 planted bugs in small test repositories", 22,
+             weight="600"),
+        text(40, 70, "Same model (gemma4:e4b), same bugs, same amount of code shown (60% of the "
+             "repository); only the way the code is chosen differs. One run each.", 14, INK2),
+    ]  # fmt: skip
     lx = 40
-    for _, label, color in SERIES:
-        parts.append(f'<rect x="{lx}" y="96" width="14" height="14" rx="3" fill="{color}"/>')
-        parts.append(f'<text x="{lx + 22}" y="108" font-size="14" fill="{INK}">{label}</text>')
-        lx += 40 + len(label) * 7.4
-    panel_w = (W - 80) / len(budgets)
-    for p, b in enumerate(budgets):
-        x0 = 40 + p * panel_w
-        pct = f"{float(b) * 100:.0f}%"
-        parts.append(
-            f'<text x="{x0 + panel_w / 2}" y="{TOP - 36}" font-size="15" font-weight="600" '
-            f'fill="{INK}" text-anchor="middle">Context budget {pct} of the repository</text>'
+    for _, label, color in STEPS:
+        p.append(f'<rect x="{lx}" y="96" width="14" height="14" rx="3" fill="{color}"/>')
+        p.append(text(lx + 22, 108, label, 14))
+        lx += 44 + len(label) * 7.2
+    # left panel: grouped columns
+    x0, x1 = 60, 760
+    p.append(text(x0, TOP - 30, "With the failing test given", 15, weight="600"))
+    scale = (BOTTOM - TOP) / N
+    for v in range(0, N + 1, 2):
+        y = BOTTOM - v * scale
+        p.append(
+            f'<line x1="{x0}" x2="{x1}" y1="{y}" y2="{y}" stroke="{GRID if v else INK2}" '
+            'stroke-width="1"/>'
         )
-        for v in range(0, N + 1, 2):
-            y = BOTTOM - v * scale
-            parts.append(
-                f'<line x1="{x0 + 30}" x2="{x0 + panel_w - 20}" y1="{y}" y2="{y}" '
-                f'stroke="{GRID if v else INK2}" stroke-width="1"/>'
-            )
-            if p == 0:
-                parts.append(
-                    f'<text x="{x0 + 22}" y="{y + 4}" font-size="12" fill="{INK2}" '
-                    f'text-anchor="end">{v}</text>'
-                )
-        group_w = (panel_w - 60) / len(CONTEXTS)
-        bw = 24
-        for g, (ctx, label) in enumerate(CONTEXTS):
-            cell = t.get((ctx, b), {"resolved": 0, "fixed": 0, "n": 0})
-            cx = x0 + 35 + g * group_w + group_w / 2
-            for s, (key, _, color) in enumerate(SERIES):
-                bx = cx - bw - 1 + s * (bw + 2)  # 2px surface gap between the pair
-                h = cell[key] * scale
-                parts.append(bar(bx, BOTTOM - h, bw, h, color))
-                parts.append(
-                    f'<text x="{bx + bw / 2}" y="{BOTTOM - h - 6}" font-size="13" '
-                    f'fill="{INK}" text-anchor="middle">{cell[key]}</text>'
-                )
-            parts.append(
-                f'<text x="{cx}" y="{BOTTOM + 22}" font-size="13" fill="{INK}" '
-                f'text-anchor="middle">{label}</text>'
-            )
-    parts.append(
-        f'<text x="40" y="{H - 30}" font-size="12" fill="{INK2}">Fixtures written by us; tracer '
-        "and pack rules were developed on them. Placeholder until the SWE-bench Lite comparison "
-        "against ARISE runs.</text>"
+        p.append(text(x0 - 8, y + 4, v, 12, INK2, "end"))
+    group = (x1 - x0) / len(METHODS)
+    bw, gap = 24, 2
+    for g, (ctx, l1, l2) in enumerate(METHODS):
+        cx = x0 + group * g + group / 2
+        start = cx - (len(STEPS) * bw + (len(STEPS) - 1) * gap) / 2
+        for s, (key, _, color) in enumerate(STEPS):
+            bx = start + s * (bw + gap)
+            h = c[ctx][key] * scale
+            p.append(column(bx, h, bw, color))
+            p.append(text(bx + bw / 2, BOTTOM - h - 6, c[ctx][key], 13, INK, "middle"))
+        p.append(text(cx, BOTTOM + 22, l1, 13, INK, "middle", "600"))
+        p.append(text(cx, BOTTOM + 39, l2, 13, INK2, "middle"))
+    # right panel: Mode B tiles
+    rx = 810
+    p.append(text(rx, TOP - 30, "Without a failing test (bug hunting)", 15, weight="600"))
+    p.append(
+        text(rx, TOP - 10, f"{b['applicable']} of the 6 bugs are the kind it looks for:", 12, INK2)
     )
-    parts.append("</svg>")
-    return "\n".join(parts) + "\n"
+    p.append(text(rx, TOP + 6, "a value that can be None", 12, INK2))
+    tiles = [
+        (f"{b['flagged']} / {b['applicable']}", "bugs flagged in the right function"),
+        (f"{b['proved']} / {b['applicable']}", "proved by a test the model wrote"),
+        (f"{b['false_alarms']}", "false alarms"),
+    ]
+    for i, (big, small) in enumerate(tiles):
+        ty = TOP + 20 + i * 92
+        p.append(f'<rect x="{rx}" y="{ty}" width="270" height="84" rx="6" fill="{TILE}"/>')
+        p.append(text(rx + 18, ty + 46, big, 32, weight="600"))
+        p.append(text(rx + 18, ty + 70, small, 13, INK2))
+    note = (
+        f"At a 40% budget: graph context {low['C2']['fixed']}, graph context + tracer "
+        f"{low['C2T']['fixed']}, keyword search {low['C0p']['fixed']} fixed in the buggy function. "
+        "Test bugs and rules written by us; real-benchmark result pending (SWE-bench Lite vs. ARISE)."
+    )
+    p.append(text(40, H - 28, note, 12, INK2))
+    p.append("</svg>")
+    return "\n".join(p) + "\n"
 
 
 def main() -> None:
     rows = json.loads(Path(sys.argv[1]).read_text(encoding="utf-8"))
-    t = tallies(rows)
-    out = Path(sys.argv[2])
+    hunt = json.loads(Path(sys.argv[2]).read_text(encoding="utf-8"))
+    hunt = hunt["rows"] if isinstance(hunt, dict) else hunt  # summary file or run_hunt output
+    out = Path(sys.argv[3])
+    c, low, b = counts(rows, BUDGET), counts(rows, "frac:0.4"), mode_b(hunt)
     out.parent.mkdir(parents=True, exist_ok=True)
-    out.write_text(render(t), encoding="utf-8")
-    md = ["| Context | Budget | Test passes | Passes and root cause changed |", "|---|---|---|---|"]
-    for ctx, label in CONTEXTS:
-        for b in sorted({b for _, b in t}):
-            c = t[(ctx, b)]
-            md.append(
-                f"| {label} | {float(b):.0%} | {c['resolved']}/{c['n']} | {c['fixed']}/{c['n']} |"
-            )
+    out.write_text(render(c, b, low), encoding="utf-8")
+    md = [
+        "With the failing test given (60% budget; 40% in brackets), out of 6:",
+        "",
+        "| Method | " + " | ".join(label for _, label, _ in STEPS) + " |",
+        "|---|---|---|---|",
+    ]
+    for ctx, l1, l2 in METHODS:
+        cells = [f"{c[ctx][k]} ({low[ctx][k]})" for k, *_ in STEPS]
+        md.append(f"| {l1} {l2} | " + " | ".join(cells) + " |")
+    md += [
+        "",
+        f"Without a failing test (Mode B): {b['applicable']} applicable bugs; flagged "
+        f"{b['flagged']}, proved {b['proved']}, false alarms {b['false_alarms']}.",
+    ]
     out.with_suffix(".md").write_text("\n".join(md) + "\n", encoding="utf-8")
-    print("\n".join(md))
 
 
 if __name__ == "__main__":
