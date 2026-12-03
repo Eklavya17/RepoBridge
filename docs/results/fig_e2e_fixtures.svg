@@ -1,0 +1,54 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1000" height="560" viewBox="0 0 1000 560" font-family="Segoe UI, Helvetica, Arial, sans-serif">
+<rect width="1000" height="560" fill="#ffffff"/>
+<text x="40" y="44" font-size="22" font-weight="600" fill="#191919">Fixing planted bugs: 6 small test repositories</text>
+<text x="40" y="70" font-size="14" fill="#666666">gemma4:e4b with a qwen2.5:1.5b diagnosis handed up; one run per setting; bugs fixed out of 6</text>
+<rect x="40" y="96" width="14" height="14" rx="3" fill="#f47230"/>
+<text x="62" y="108" font-size="14" fill="#191919">Test passes</text>
+<rect x="161.4" y="96" width="14" height="14" rx="3" fill="#257de0"/>
+<text x="183.4" y="108" font-size="14" fill="#191919">Test passes and the root-cause function is changed</text>
+<text x="270.0" y="144" font-size="15" font-weight="600" fill="#191919" text-anchor="middle">Context budget 40% of the repository</text>
+<line x1="70.0" x2="480.0" y1="470.0" y2="470.0" stroke="#666666" stroke-width="1"/>
+<text x="62.0" y="474.0" font-size="12" fill="#666666" text-anchor="end">0</text>
+<line x1="70.0" x2="480.0" y1="373.3333333333333" y2="373.3333333333333" stroke="#e6e6e6" stroke-width="1"/>
+<text x="62.0" y="377.3333333333333" font-size="12" fill="#666666" text-anchor="end">2</text>
+<line x1="70.0" x2="480.0" y1="276.66666666666663" y2="276.66666666666663" stroke="#e6e6e6" stroke-width="1"/>
+<text x="62.0" y="280.66666666666663" font-size="12" fill="#666666" text-anchor="end">4</text>
+<line x1="70.0" x2="480.0" y1="180.0" y2="180.0" stroke="#e6e6e6" stroke-width="1"/>
+<text x="62.0" y="184.0" font-size="12" fill="#666666" text-anchor="end">6</text>
+<path d="M116.66666666666669,470 V377.3333333333333 Q116.66666666666669,373.3333333333333 120.66666666666669,373.3333333333333 H136.66666666666669 Q140.66666666666669,373.3333333333333 140.66666666666669,377.3333333333333 V470 Z" fill="#f47230"/>
+<text x="128.66666666666669" y="367.3333333333333" font-size="13" fill="#191919" text-anchor="middle">2</text>
+<rect x="142.66666666666669" y="469" width="24" height="1" fill="#257de0"/>
+<text x="154.66666666666669" y="464.0" font-size="13" fill="#191919" text-anchor="middle">0</text>
+<text x="141.66666666666669" y="492" font-size="13" fill="#191919" text-anchor="middle">File search (C0′)</text>
+<path d="M250.0,470 V329.0 Q250.0,325.0 254.0,325.0 H270.0 Q274.0,325.0 274.0,329.0 V470 Z" fill="#f47230"/>
+<text x="262.0" y="319.0" font-size="13" fill="#191919" text-anchor="middle">3</text>
+<path d="M276.0,470 V329.0 Q276.0,325.0 280.0,325.0 H296.0 Q300.0,325.0 300.0,329.0 V470 Z" fill="#257de0"/>
+<text x="288.0" y="319.0" font-size="13" fill="#191919" text-anchor="middle">3</text>
+<text x="275.0" y="492" font-size="13" fill="#191919" text-anchor="middle">Graph pack (C2)</text>
+<path d="M383.33333333333337,470 V377.3333333333333 Q383.33333333333337,373.3333333333333 387.33333333333337,373.3333333333333 H403.33333333333337 Q407.33333333333337,373.3333333333333 407.33333333333337,377.3333333333333 V470 Z" fill="#f47230"/>
+<text x="395.33333333333337" y="367.3333333333333" font-size="13" fill="#191919" text-anchor="middle">2</text>
+<path d="M409.33333333333337,470 V425.6666666666667 Q409.33333333333337,421.6666666666667 413.33333333333337,421.6666666666667 H429.33333333333337 Q433.33333333333337,421.6666666666667 433.33333333333337,425.6666666666667 V470 Z" fill="#257de0"/>
+<text x="421.33333333333337" y="415.6666666666667" font-size="13" fill="#191919" text-anchor="middle">1</text>
+<text x="408.33333333333337" y="492" font-size="13" fill="#191919" text-anchor="middle">Traced pack (C2T)</text>
+<text x="730.0" y="144" font-size="15" font-weight="600" fill="#191919" text-anchor="middle">Context budget 60% of the repository</text>
+<line x1="530.0" x2="940.0" y1="470.0" y2="470.0" stroke="#666666" stroke-width="1"/>
+<line x1="530.0" x2="940.0" y1="373.3333333333333" y2="373.3333333333333" stroke="#e6e6e6" stroke-width="1"/>
+<line x1="530.0" x2="940.0" y1="276.66666666666663" y2="276.66666666666663" stroke="#e6e6e6" stroke-width="1"/>
+<line x1="530.0" x2="940.0" y1="180.0" y2="180.0" stroke="#e6e6e6" stroke-width="1"/>
+<path d="M576.6666666666666,470 V377.3333333333333 Q576.6666666666666,373.3333333333333 580.6666666666666,373.3333333333333 H596.6666666666666 Q600.6666666666666,373.3333333333333 600.6666666666666,377.3333333333333 V470 Z" fill="#f47230"/>
+<text x="588.6666666666666" y="367.3333333333333" font-size="13" fill="#191919" text-anchor="middle">2</text>
+<rect x="602.6666666666666" y="469" width="24" height="1" fill="#257de0"/>
+<text x="614.6666666666666" y="464.0" font-size="13" fill="#191919" text-anchor="middle">0</text>
+<text x="601.6666666666666" y="492" font-size="13" fill="#191919" text-anchor="middle">File search (C0′)</text>
+<path d="M710.0,470 V329.0 Q710.0,325.0 714.0,325.0 H730.0 Q734.0,325.0 734.0,329.0 V470 Z" fill="#f47230"/>
+<text x="722.0" y="319.0" font-size="13" fill="#191919" text-anchor="middle">3</text>
+<path d="M736.0,470 V377.3333333333333 Q736.0,373.3333333333333 740.0,373.3333333333333 H756.0 Q760.0,373.3333333333333 760.0,377.3333333333333 V470 Z" fill="#257de0"/>
+<text x="748.0" y="367.3333333333333" font-size="13" fill="#191919" text-anchor="middle">2</text>
+<text x="735.0" y="492" font-size="13" fill="#191919" text-anchor="middle">Graph pack (C2)</text>
+<path d="M843.3333333333334,470 V184.0 Q843.3333333333334,180.0 847.3333333333334,180.0 H863.3333333333334 Q867.3333333333334,180.0 867.3333333333334,184.0 V470 Z" fill="#f47230"/>
+<text x="855.3333333333334" y="174.0" font-size="13" fill="#191919" text-anchor="middle">6</text>
+<path d="M869.3333333333334,470 V280.66666666666663 Q869.3333333333334,276.66666666666663 873.3333333333334,276.66666666666663 H889.3333333333334 Q893.3333333333334,276.66666666666663 893.3333333333334,280.66666666666663 V470 Z" fill="#257de0"/>
+<text x="881.3333333333334" y="270.66666666666663" font-size="13" fill="#191919" text-anchor="middle">4</text>
+<text x="868.3333333333334" y="492" font-size="13" fill="#191919" text-anchor="middle">Traced pack (C2T)</text>
+<text x="40" y="530" font-size="12" fill="#666666">Fixtures written by us; tracer and pack rules were developed on them. Placeholder until the SWE-bench Lite comparison against ARISE runs.</text>
+</svg>
