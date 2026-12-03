@@ -59,8 +59,9 @@ if [[ " $SYSTEMS " == *" S1 "* || " $SYSTEMS " == *" S2 "* ]]; then
   echo "== ARISE graph cache ($ACACHE)"
   mapfile -t IDS < <("$RBPY" -c "import json,re,sys
 for l in open(sys.argv[1]):
-    i = json.loads(l)['instance_id']
-    if re.fullmatch(sys.argv[2], i): print(i)" "$INST/instances.jsonl" "$FILTER")
+    i = json.loads(l)
+    if re.fullmatch(sys.argv[2], i['instance_id']):
+        print(i['instance_id'] + '=' + i['base_commit'])" "$INST/instances.jsonl" "$FILTER")
   bash "$ROOT/scripts/vm/prebuild_arise_cache.sh" "${IDS[@]}"
 fi
 "$RBPY" "$ROOT/testing/baselines/arise/make_overlays.py" "$ARISE/configs" "$OVL" >/dev/null
