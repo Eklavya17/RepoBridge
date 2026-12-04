@@ -1,0 +1,331 @@
+\documentclass[border=14pt]{standalone}
+
+\usepackage[T1]{fontenc}
+\usepackage{lmodern}
+\usepackage{tikz}
+\usetikzlibrary{positioning, arrows.meta, fit, backgrounds, calc, shapes.geometric}
+
+\definecolor{cIngest}{HTML}{4F6D9A}
+\definecolor{cState}{HTML}{2F7F7A}
+\definecolor{cTask}{HTML}{5F5F5F}
+\definecolor{cCoord}{HTML}{B07D00}
+\definecolor{cScout}{HTML}{3F4A5A}
+\definecolor{cRQa}{HTML}{2E6FBA}
+\definecolor{cRQb}{HTML}{C8641E}
+\definecolor{cRQc}{HTML}{7B4FA0}
+\definecolor{cNlip}{HTML}{2E8B57}
+\definecolor{cGraph}{HTML}{56682C}
+\definecolor{cFuse}{HTML}{A0522D}
+\definecolor{cSolve}{HTML}{8B3A62}
+\definecolor{cTool}{HTML}{4A4A4A}
+\definecolor{cVerify}{HTML}{B03A2E}
+\definecolor{cMem}{HTML}{1F5F8B}
+
+\begin{document}
+\begin{tikzpicture}[
+  font=\sffamily\small,
+  >={Stealth[length=3mm]},
+  flow/.style={->, very thick, draw=black!60},
+  back/.style={->, very thick, dashed, draw=#1},
+  banner/.style={fill=#1, text=white, font=\sffamily\bfseries, rounded corners=3pt,
+    minimum width=18.1cm, minimum height=0.75cm, anchor=north, align=center},
+  stagebox/.style={draw=#1, fill=#1!5, very thick, rounded corners=6pt, inner sep=8pt},
+  card/.style={draw=#1, fill=white, thick, rounded corners=3pt, text width=5.3cm,
+    align=left, inner sep=5pt, anchor=north, font=\sffamily\footnotesize},
+  colhead/.style={fill=#1, text=white, font=\sffamily\bfseries\footnotesize, rounded corners=2pt,
+    text width=5.3cm, align=center, inner sep=4pt, anchor=north},
+  pbox/.style={draw=#1, fill=white, thick, rounded corners=3pt, align=left, inner sep=6pt,
+    anchor=north, font=\sffamily\footnotesize},
+  evstep/.style={draw=#1, fill=#1!12, rounded corners=2pt, text width=4.2cm, align=center,
+    inner sep=3pt, font=\sffamily\footnotesize, anchor=north},
+  note/.style={font=\sffamily\itshape\footnotesize, text=black!70},
+]
+
+%--------------------------------------------------------------------- title
+\node[font=\sffamily\bfseries\LARGE] (title) at (0,0) {RepoBridge};
+\node[font=\sffamily\large, below=2pt of title] (subtitle)
+  {Collaborative Context Construction for Repository-Scale QA};
+
+\node[pbox=cTask, below=0.8cm of subtitle, text width=5.4cm, align=center] (repo)
+  {\textbf{\normalsize Large repository}\\[3pt]
+   source code $\cdot$ tests $\cdot$ build files\\ documentation $\cdot$ git history};
+
+%--------------------------------------------------------------------- 1 ingestion
+\node[banner=cIngest, below=1.1cm of repo] (b1) {1.\quad Offline repository ingestion};
+\node[card=cIngest] (i1) at ($(b1.south)+(-6.2,-0.35)$)
+  {\textbf{AST / symbol extraction}\\ files $\cdot$ classes $\cdot$ functions $\cdot$ statements};
+\node[card=cIngest] (i2) at ($(b1.south)+(0,-0.35)$)
+  {\textbf{Dependency extraction}\\ calls $\cdot$ imports $\cdot$ data flow $\cdot$ control flow};
+\node[card=cIngest] (i3) at ($(b1.south)+(6.2,-0.35)$)
+  {\textbf{Semantic / historical extraction}\\ summaries $\cdot$ issues $\cdot$ commits $\cdot$ prior fixes};
+\begin{scope}[on background layer]
+  \node[stagebox=cIngest, fit=(b1)(i1)(i2)(i3)] (S1) {};
+\end{scope}
+\draw[flow] (repo.south) -- (S1.north);
+
+%--------------------------------------------------------------------- 2 persistent state
+\node[banner=cState, below=1.1cm of S1] (b2) {2.\quad Persistent repository state};
+\node[pbox=cState, text width=10.6cm] (g2) at ($(b2.south)+(-3.3,-0.35)$)
+  {\textbf{Repository graph}\\[2pt]
+   file $\rightarrow$ class $\rightarrow$ function $\rightarrow$ statement\\
+   \texttt{CALLS} / \texttt{CALLED\_BY} \qquad \texttt{IMPORTS} / \texttt{DEPENDS\_ON}\\
+   control flow \qquad data flow / def-use \qquad tests / build commands\\
+   semantic + historical metadata};
+\node[pbox=cState, text width=5.6cm] (id2) at ($(b2.south)+(6.0,-0.35)$)
+  {\textbf{Every entity receives a stable ID}\\[2pt]
+   \texttt{FUNC-81}, \texttt{STMT-291}, \texttt{TRACE-17},\\
+   \texttt{PROFILE-4}, \texttt{PATCH-9}, \dots};
+\begin{scope}[on background layer]
+  \node[stagebox=cState, fit=(b2)(g2)(id2)] (S2) {};
+\end{scope}
+\draw[flow] (S1.south) -- (S2.north);
+
+%--------------------------------------------------------------------- task
+\node[pbox=cTask, below=1.4cm of S2, text width=5.4cm, align=center] (task)
+  {\textbf{\normalsize User / benchmark issue}\\[3pt]
+   bug report $\cdot$ performance workload\\ concurrency failure};
+\draw[flow] (S2.south) -- node[right, note] {task arrives} (task.north);
+
+%--------------------------------------------------------------------- 3 coordinator
+\node[banner=cCoord, below=1.1cm of task] (b3) {3.\quad Coordinator / planner};
+\node[pbox=cCoord, text width=8.2cm] (c3a) at ($(b3.south)+(-4.55,-0.35)$)
+  {\textbullet\ Classifies the task\\
+   \textbullet\ Creates an investigation ID\\
+   \textbullet\ Identifies initial anchors};
+\node[pbox=cCoord, text width=8.2cm] (c3b) at ($(b3.south)+(4.55,-0.35)$)
+  {\textbullet\ Breaks the problem into bounded evidence questions\\
+   \textbullet\ Launches short-lived context scouts\\
+   \textbullet\ Tracks unanswered / conflicting hypotheses};
+\begin{scope}[on background layer]
+  \node[stagebox=cCoord, fit=(b3)(c3a)(c3b)] (S3) {};
+\end{scope}
+\draw[flow] (task.south) -- (S3.north);
+
+%--------------------------------------------------------------------- 4 scouts
+\node[banner=cScout, below=1.1cm of S3] (b4) {4.\quad Context discovery subagents};
+\node[note, anchor=north] (n4) at ($(b4.south)+(0,-0.12)$) {Agents answer questions, not entire tasks};
+
+\node[colhead=cRQa] (h1) at ($(b4.south)+(-6.2,-0.75)$) {RQ1 $\cdot$ Debugging context scouts};
+\node[colhead=cRQb] (h2) at ($(b4.south)+(0,-0.75)$) {RQ2 $\cdot$ Optimization context scouts};
+\node[colhead=cRQc] (h3) at ($(b4.south)+(6.2,-0.75)$) {RQ3 $\cdot$ Concurrency context scouts};
+
+\node[card=cRQa, below=0.22cm of h1] (s11) {\textbf{Call / data-flow scout}\\ backward slice $\cdot$ forward slice\\ caller paths};
+\node[card=cRQa, below=0.22cm of s11] (s12) {\textbf{Runtime trace scout}\\ failing execution $\cdot$ variable values\\ coverage};
+\node[card=cRQa, below=0.22cm of s12] (s13) {\textbf{Causal / history scout}\\ related commits $\cdot$ similar issues\\ upstream causes};
+\node[card=cRQa, below=0.22cm of s13] (s14) {\textbf{Boundary scout}\\ native libraries $\cdot$ I/O and services\\ external calls};
+
+\node[card=cRQb, below=0.22cm of h2] (s21) {\textbf{Hot-path scout}\\ profiler hotspots $\cdot$ execution frequency\\ expensive callees};
+\node[card=cRQb, below=0.22cm of s21] (s22) {\textbf{Data / algorithm scout}\\ repeated work $\cdot$ invariants\\ complexity};
+\node[card=cRQb, below=0.22cm of s22] (s23) {\textbf{Memory scout}\\ allocation profile $\cdot$ copies\\ object lifetime};
+
+\node[card=cRQc, below=0.22cm of h3] (s31) {\textbf{Shared-state scout}\\ shared variables $\cdot$ reads / writes\\ conflicting accesses};
+\node[card=cRQc, below=0.22cm of s31] (s32) {\textbf{Synchronization scout}\\ locks $\cdot$ atomics\\ wait / notify};
+\node[card=cRQc, below=0.22cm of s32] (s33) {\textbf{Ordering / SHB scout}\\ happens-before $\cdot$ lock ordering\\ concurrent regions};
+\node[card=cRQc, below=0.22cm of s33] (s34) {\textbf{Schedule scout}\\ candidate interleaving\\ controlled execution $\cdot$ failure reproduction};
+
+\begin{scope}[on background layer]
+  \node[stagebox=cScout, fit=(b4)(s14)(s23)(s34)] (S4) {};
+\end{scope}
+\draw[flow] (S3.south) -- (S4.north);
+
+\node[pbox=black!50, below=0.7cm of S4, font=\sffamily\bfseries\footnotesize] (finding)
+  {Every scout produces a STRUCTURED FINDING};
+\draw[flow] (S4.south) -- (finding.north);
+
+%--------------------------------------------------------------------- 5 NLIP
+\node[banner=cNlip, below=1.0cm of finding] (b5) {5.\quad NLIP communication layer};
+\node[pbox=cNlip, text width=7.9cm] (m5) at ($(b5.south)+(-4.75,-0.35)$)
+  {\textbf{Example structured message}\\[3pt]
+   \ttfamily
+   \begin{tabular}{@{}ll@{}}
+     type:         & PERFORMANCE\_FINDING \\
+     task\_id:     & OPT-14 \\
+     target:       & FUNC-81 \\
+     claim:        & repeated invariant lookup \\
+     evidence:     & [PROFILE-4, TRACE-18, SLICE-52] \\
+     confidence:   & high \\
+     next\_request: & test hoisting feasibility
+   \end{tabular}};
+\node[pbox=cNlip, text width=7.9cm] (r5) at ($(b5.south)+(4.55,-0.35)$)
+  {\textbf{NLIP carries}\\[3pt]
+   \textbullet\ evidence references\\
+   \textbullet\ hypotheses\\
+   \textbullet\ requests\\
+   \textbullet\ results\\
+   \textbullet\ provenance\\[4pt]
+   \textit{Large traces, code and profile artifacts stay in shared state;
+   messages carry references to them.}};
+\begin{scope}[on background layer]
+  \node[stagebox=cNlip, fit=(b5)(m5)(r5)] (S5) {};
+\end{scope}
+\draw[flow] (finding.south) -- (S5.north);
+
+%--------------------------------------------------------------------- 6 evidence graphs
+\node[banner=cGraph, below=1.1cm of S5] (b6) {6.\quad Task-specific shared evidence graphs};
+
+\node[colhead=cRQa] (e1) at ($(b6.south)+(-6.2,-0.35)$) {Debugging evidence graph};
+\node[colhead=cRQb] (e2) at ($(b6.south)+(0,-0.35)$) {Performance evidence graph};
+\node[colhead=cRQc] (e3) at ($(b6.south)+(6.2,-0.35)$) {Concurrency evidence graph};
+
+\foreach \t [count=\i] in {symptom, execution trace, causal hypotheses, slices / call paths,
+                           candidate root causes, attempted fixes} {
+  \ifnum\i=1
+    \node[evstep=cRQa, below=0.3cm of e1] (ga-\i) {\t};
+  \else
+    \pgfmathtruncatemacro\j{\i-1}
+    \node[evstep=cRQa, below=0.32cm of ga-\j] (ga-\i) {\t};
+    \draw[->, thick, draw=cRQa] (ga-\j) -- (ga-\i);
+  \fi
+}
+\foreach \t [count=\i] in {workload, profile, hotspot, execution path,
+                           data / memory evidence, optimization hypotheses, benchmark results} {
+  \ifnum\i=1
+    \node[evstep=cRQb, below=0.3cm of e2] (gb-\i) {\t};
+  \else
+    \pgfmathtruncatemacro\j{\i-1}
+    \node[evstep=cRQb, below=0.32cm of gb-\j] (gb-\i) {\t};
+    \draw[->, thick, draw=cRQb] (gb-\j) -- (gb-\i);
+  \fi
+}
+\foreach \t [count=\i] in {threads / tasks, shared state, reads / writes, locks / SHB,
+                           candidate schedule, invariant violation, repair attempts} {
+  \ifnum\i=1
+    \node[evstep=cRQc, below=0.3cm of e3] (gc-\i) {\t};
+  \else
+    \pgfmathtruncatemacro\j{\i-1}
+    \node[evstep=cRQc, below=0.32cm of gc-\j] (gc-\i) {\t};
+    \draw[->, thick, draw=cRQc] (gc-\j) -- (gc-\i);
+  \fi
+}
+\begin{scope}[on background layer]
+  \node[stagebox=cGraph, fit=(b6)(ga-6)(gb-7)(gc-7)] (S6) {};
+\end{scope}
+\draw[flow] (S5.south) -- (S6.north);
+
+%--------------------------------------------------------------------- 7 context fusion
+\node[banner=cFuse, below=1.1cm of S6] (b7) {7.\quad Context fusion};
+\node[pbox=cFuse, text width=7.6cm] (f7) at ($(b7.south)+(-4.9,-0.35)$)
+  {\textbullet\ Merge findings from multiple scouts\\
+   \textbullet\ Connect evidence through repository entities\\
+   \textbullet\ Remove duplicated / irrelevant information\\
+   \textbullet\ Resolve or flag conflicting hypotheses\\
+   \textbullet\ Rank evidence by relevance / confidence\\
+   \textbullet\ Select source-code slices\\
+   \textbullet\ Construct a token-budgeted context bundle};
+\node[pbox=cFuse, text width=8.0cm] (cb) at ($(b7.south)+(4.75,-0.35)$)
+  {\textbf{Example fused context: bundle CB-21}\\[3pt]
+   \begin{tabular}{@{}l p{5.3cm}@{}}
+     Problem       & batch workload takes 8.7\,s \\
+     Hotspot       & \texttt{process\_batch()} \\
+     Call path     & request $\rightarrow$ process $\rightarrow$ normalize $\rightarrow$ \texttt{lookup\_schema} \\
+     Calls         & \texttt{lookup\_schema} $\times$ 48{,}219 \\
+     Data fact     & \texttt{schema\_id} invariant across batch \\
+     Memory        & schema reconstructed every iteration \\
+     Relevant code & 4 functions / 137 LOC \\
+     Evidence      & \texttt{PROFILE-4}, \texttt{TRACE-18}, \texttt{SLICE-52} \\
+     Hypotheses    & H3 cache lookup / H4 hoist lookup
+   \end{tabular}};
+\draw[->, thick, draw=cFuse] (f7.east) -- (f7.east -| cb.west);
+\begin{scope}[on background layer]
+  \node[stagebox=cFuse, fit=(b7)(f7)(cb)] (S7) {};
+\end{scope}
+\draw[flow] (S6.south) -- (S7.north);
+
+%--------------------------------------------------------------------- 8 solution agents
+\node[banner=cSolve, below=1.1cm of S7] (b8) {8.\quad Specialized solution agents};
+\node[colhead=cRQa] (k1) at ($(b8.south)+(-6.2,-0.35)$) {Debug / repair agents};
+\node[colhead=cRQb] (k2) at ($(b8.south)+(0,-0.35)$) {Optimization agents};
+\node[colhead=cRQc] (k3) at ($(b8.south)+(6.2,-0.35)$) {Concurrency repair agents};
+\node[card=cRQa, below=0.22cm of k1, align=center] (sa)
+  {Root-cause diagnosis\\ Patch generation};
+\node[card=cRQb, below=0.22cm of k2, align=center] (sb)
+  {Algorithmic agent\\ Implementation agent\\ System / compiler agent};
+\node[card=cRQc, below=0.22cm of k3, align=center] (sc)
+  {Race / atomicity agent\\ Ordering agent\\ Deadlock agent};
+\node[pbox=cSolve, font=\sffamily\bfseries\small, align=center, minimum width=4cm]
+  (cand) at ($(sb.south)+(0,-0.7)$) {Candidate change};
+\draw[->, thick, draw=black!60] (sa.south) |- (cand.west);
+\draw[->, thick, draw=black!60] (sb.south) -- (cand.north);
+\draw[->, thick, draw=black!60] (sc.south) |- (cand.east);
+\begin{scope}[on background layer]
+  \node[stagebox=cSolve, fit=(b8)(sa)(sb)(sc)(cand)] (S8) {};
+\end{scope}
+\draw[flow] (S7.south) -- (S8.north);
+
+%--------------------------------------------------------------------- 9 tools
+\node[banner=cTool, below=1.1cm of S8] (b9) {9.\quad Tool / execution layer};
+\node[note, anchor=north] (n9) at ($(b9.south)+(0,-0.12)$) {Agents access tools through MCP-style interfaces};
+\node[colhead=cTool] (t1) at ($(b9.south)+(-6.2,-0.75)$) {Repository tools};
+\node[colhead=cTool] (t2) at ($(b9.south)+(0,-0.75)$) {Runtime tools};
+\node[colhead=cTool] (t3) at ($(b9.south)+(6.2,-0.75)$) {Verification tools};
+\node[card=cTool, below=0.22cm of t1, font=\ttfamily\footnotesize, align=center] (tl1)
+  {search\_symbol()\\ get\_callers()\\ backward\_slice()\\ get\_dataflow()\\ get\_history()\\ apply\_patch()};
+\node[card=cTool, below=0.22cm of t2, font=\ttfamily\footnotesize, align=center] (tl2)
+  {run\_test()\\ run\_workload()\\ profile()\\ trace\_execution()\\ memory\_profile()\\ run\_debugger()};
+\node[card=cTool, below=0.22cm of t3, font=\ttfamily\footnotesize, align=center] (tl3)
+  {regression\_tests()\\ benchmark()\\ sanitizer()\\ controlled\_scheduler()\\ race\_detector()\\ static\_analyzer()};
+\begin{scope}[on background layer]
+  \node[stagebox=cTool, fit=(b9)(tl1)(tl2)(tl3)] (S9) {};
+\end{scope}
+\draw[flow] (S8.south) -- (S9.north);
+
+%--------------------------------------------------------------------- 10 verification
+\node[banner=cVerify, below=1.1cm of S9] (b10) {10.\quad Verification};
+\node[colhead=cRQa] (v1) at ($(b10.south)+(-6.2,-0.35)$) {RQ1};
+\node[colhead=cRQb] (v2) at ($(b10.south)+(0,-0.35)$) {RQ2};
+\node[colhead=cRQc] (v3) at ($(b10.south)+(6.2,-0.35)$) {RQ3};
+\node[card=cRQa, below=0.22cm of v1, align=center] (va)
+  {Reproduce original bug\\ Regression tests\\ Validate root cause};
+\node[card=cRQb, below=0.22cm of v2, align=center] (vb)
+  {Correctness tests\\ Benchmark before / after\\ Re-profile memory};
+\node[card=cRQc, below=0.22cm of v3, align=center] (vc)
+  {Functional tests\\ Re-run failing schedule\\ Explore other interleavings\\ Check deadlocks};
+\node[diamond, draw=cVerify, fill=white, very thick, aspect=2.4, inner sep=1pt,
+      font=\sffamily\bfseries\footnotesize, anchor=north]
+  (dec) at ($(vb.south |- vc.south)+(0,-0.9)$) {Accept / reject};
+\coordinate (vj) at ($(dec.north)+(0,0.4)$);
+\draw[thick, draw=black!60] (va.south) |- (vj);
+\draw[thick, draw=black!60] (vc.south) |- (vj);
+\draw[thick, draw=black!60] (vb.south) -- (vj);
+\draw[->, thick, draw=black!60] (vj) -- (dec.north);
+\node[pbox=cNlip, anchor=east, align=center, text width=3.6cm] (acc) at ($(dec.west)+(-1.4,0)$)
+  {\textbf{Accept}\\ verified solution};
+\node[pbox=cVerify, anchor=west, align=center, text width=3.9cm] (rej) at ($(dec.east)+(1.4,0)$)
+  {\textbf{Reject}\\ store failure reason\\ + failed hypothesis\\ + failed patch};
+\draw[->, thick, draw=cNlip] (dec.west) -- (acc.east);
+\draw[->, thick, draw=cVerify] (dec.east) -- (rej.west);
+\begin{scope}[on background layer]
+  \node[stagebox=cVerify, fit=(b10)(va)(vb)(vc)(dec)(acc)(rej)] (S10) {};
+\end{scope}
+\draw[flow] (S9.south) -- (S10.north);
+
+%--------------------------------------------------------------------- 11 memory
+\node[banner=cMem, below=1.1cm of S10] (b11) {11.\quad Feedback / investigation memory};
+\node[pbox=cMem, text width=8.2cm] (st11) at ($(b11.south)+(-4.55,-0.35)$)
+  {\textbf{Store}\\[2pt]
+   \begin{tabular}{@{}ll@{}}
+     \textbullet\ confirmed findings     & \textbullet\ benchmark results \\
+     \textbullet\ rejected hypotheses    & \textbullet\ reproduction schedules \\
+     \textbullet\ failed patches         & \textbullet\ lessons from previous attempts
+   \end{tabular}};
+\node[pbox=cMem, text width=8.2cm] (ac11) at ($(b11.south)+(4.55,-0.35)$)
+  {\textbf{Then}\\[2pt]
+   $\rightarrow$ update the shared evidence graph\\
+   $\rightarrow$ notify the coordinator through NLIP\\
+   $\rightarrow$ launch new scouts if needed};
+\begin{scope}[on background layer]
+  \node[stagebox=cMem, fit=(b11)(st11)(ac11)] (S11) {};
+\end{scope}
+\draw[flow] (acc.south) -- (acc.south |- S11.north);
+\draw[flow] (rej.south) -- (rej.south |- S11.north);
+
+%--------------------------------------------------------------------- feedback loops
+\draw[back=cMem] (S11.west) -- ++(-0.9,0)
+  |- node[pos=0.25, above, sloped, note] {notify coordinator via NLIP; launch new scouts}
+  (S3.west);
+\draw[back=cGraph] (S11.east) -- ++(0.9,0)
+  |- node[pos=0.25, below, sloped, note] {update shared evidence graph}
+  (S6.east);
+
+\end{tikzpicture}
+\end{document}
