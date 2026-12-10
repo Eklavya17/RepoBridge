@@ -100,13 +100,15 @@ def _replace(line: str, node: ast.AST, text: str) -> str:
 def _own_nodes(fn: ast.AST) -> tuple[list[ast.AST], dict[ast.AST, ast.AST]]:
     """Nodes of ``fn``'s own body (nested functions, lambdas and classes are other entities),
     in source order, and each node's parent."""
-    parents: dict[ast.AST, ast.AST] = {s: fn for s in fn.body}
-    stack, out = list(fn.body), []
+    other = ast.FunctionDef | ast.AsyncFunctionDef | ast.Lambda | ast.ClassDef
+    body = [s for s in fn.body if not isinstance(s, other)]
+    parents: dict[ast.AST, ast.AST] = {s: fn for s in body}
+    stack, out = list(body), []
     while stack:
         n = stack.pop()
         out.append(n)
         for c in ast.iter_child_nodes(n):
-            if isinstance(c, ast.FunctionDef | ast.AsyncFunctionDef | ast.Lambda | ast.ClassDef):
+            if isinstance(c, other):
                 continue
             parents[c] = n
             stack.append(c)
