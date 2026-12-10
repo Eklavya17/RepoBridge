@@ -179,6 +179,8 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--work", type=Path, default=Path.home() / "rb-work/swe-planted")
     ap.add_argument("--out", type=Path, required=True)
     args = ap.parse_args(argv)
+    # SWE-agent runs with its own folder as the working directory: every path it gets is absolute.
+    args.out, args.cases, args.work = (p.resolve() for p in (args.out, args.cases, args.work))
     args.out.mkdir(parents=True, exist_ok=True)
     summary = args.out / "summary.json"
     rows = json.loads(summary.read_text(encoding="utf-8")) if summary.exists() else []
