@@ -2,9 +2,18 @@
 # Run SWE-agent with and without ARISE tools, with and without RepoBridge context, on the same
 # SWE-bench Lite tasks, then score. Run scripts/vm/setup.sh first.
 #
-#   bash scripts/vm/run_compare.sh <fl|apr> <ollama model> [one|five|pilot|<id regex>] [systems]
+#   bash scripts/vm/run_compare.sh <fl|apr> <model> [one|five|pilot|heldout|<id regex>] [systems]
 #   bash scripts/vm/run_compare.sh fl gemma4:e4b one            # smoke test: 1 task, S1 and S2
 #   bash scripts/vm/run_compare.sh fl gemma4:e4b pilot "S0 S0R S1 S2"
+#   bash scripts/vm/run_compare.sh apr openai/gpt-4o-mini heldout "S0 S0R S1 S2"
+#
+# Models: an Ollama model (made by setup.sh), or openai/<model> for the OpenAI API. The API key
+# is read from OPENAI_API_KEY, which this script loads from $ROOT/.env (gitignored; copy
+# .env.example). API runs stop each task at RB_COST_PER_TASK dollars (default 0.50) and each
+# system at RB_COST_TOTAL dollars (default 10); set a spending limit on the account as well.
+#
+# Tasks: pilot = swe-bench-lite-pilot.toml (20), heldout = swe-bench-lite-heldout.toml (10, none
+# of them in the pilot).
 #
 # Systems (every one reads the same instance file; only the prompt overlay differs):
 #   S0   SWE-agent, shell tools                       ARISE fl_baseline.yaml / apr_baseline.yaml
@@ -18,12 +27,14 @@
 set -euo pipefail
 
 MODE=${1:?usage: run_compare.sh <fl|apr> <ollama model> [tasks] [systems]}
-MODEL=${2:?ollama model, e.g. gemma4:e4b}
+MODEL=${2:?model: an Ollama model such as gemma4:e4b, or openai/gpt-4o-mini}
 TASKSEL=${3:-one}
 SYSTEMS=${4:-"S1 S2"}
 [ "$MODE" = fl ] || [ "$MODE" = apr ] || { echo "mode must be fl or apr" >&2; exit 1; }
 
 ROOT=$(cd "$(dirname "$0")/../.." && pwd)
+# Keys and settings from .env (never committed). set -a exports every variable it defines.
+if [ -f "$ROOT/.env" ]; then set -a; . "$ROOT/.env"; set +a; fi
 WORK=${RB_WORK:-$HOME/rb-work}
 BUDGET=${RB_PACK_BUDGET:-3000}
 CALLS=${RB_CALL_LIMIT:-30}
@@ -32,6 +43,7 @@ SWE=$ROOT/testing/prior_work/_upstream/debugging/swe-agent
 ARISE=$ROOT/testing/prior_work/_upstream/debugging/arise
 DATA=$ROOT/testing/benchmarks/debugging/data
 TASKS=$ROOT/testing/benchmarks/debugging/swe-bench-lite-pilot.toml
+[ "$TASKSEL" = heldout ] && TASKS=$ROOT/testing/benchmarks/debugging/swe-bench-lite-heldout.toml
 OUT=$ROOT/testing/results/arise_compare
 INST=$OUT/instances
 ACACHE=${RB_ARISE_CACHE:-$WORK/arise-cache}
@@ -39,13 +51,20 @@ OVL=$OUT/overlays
 RBPY=$WORK/rb-venv/bin/python
 SWEPY=$WORK/swe-venv/bin/python
 CTX=${RB_CTX:-32768}   # the same RB_CTX as setup.sh used
-TAG=$(echo "$MODEL" | tr ':' '-')-$((CTX / 1024))k
+if [[ "$MODEL" == openai/* ]]; then
+  API=openai
+  TAG=$(echo "${MODEL#openai/}" | tr ':/' '--')
+  [ -n "${OPENAI_API_KEY:-}" ] || { echo "OPENAI_API_KEY is not set: put it in $ROOT/.env" >&2; exit 1; }
+else
+  API=ollama
+  TAG=$(echo "$MODEL" | tr ':' '-')-$((CTX / 1024))k
+fi
 RUNS=$OUT/runs/$MODE-$TAG
 
 case "$TASKSEL" in
   one) FILTER='sympy__sympy-13773' ;;
   five) FILTER='django__django-11797|django__django-12453|matplotlib__matplotlib-23964|matplotlib__matplotlib-24970|sympy__sympy-13773' ;;
-  pilot) FILTER=$("$RBPY" -c "import tomllib,sys;print('|'.join(t['instance_id'] for t in tomllib.load(open(sys.argv[1],'rb'))['task']))" "$TASKS") ;;
+  pilot|heldout) FILTER=$("$RBPY" -c "import tomllib,sys;print('|'.join(t['instance_id'] for t in tomllib.load(open(sys.argv[1],'rb'))['task']))" "$TASKS") ;;
   *) FILTER=$TASKSEL ;;
 esac
 
@@ -85,15 +104,25 @@ agent:
     execution_timeout: 900
 EOF
 
-cat > "$OUT/model-$TAG.yaml" <<EOF
-agent:
-  model:
-    name: openai/$TAG
+if [ "$API" = openai ]; then
+  # api_key: SWE-agent reads "$NAME" values from the environment; the key itself is not written.
+  MODEL_LINES="    name: $MODEL
+    api_key: \$OPENAI_API_KEY
+    temperature: 0.0
+    per_instance_cost_limit: ${RB_COST_PER_TASK:-0.50}
+    total_cost_limit: ${RB_COST_TOTAL:-10}"
+else
+  MODEL_LINES="    name: openai/$TAG
     api_base: http://localhost:11434/v1
     api_key: dummy
     temperature: 0.0
     per_instance_cost_limit: 0
-    total_cost_limit: 0
+    total_cost_limit: 0"
+fi
+cat > "$OUT/model-$TAG.yaml" <<EOF
+agent:
+  model:
+$MODEL_LINES
     per_instance_call_limit: $CALLS
     max_input_tokens: $((CTX - 4096 - 1024))   # context minus max_tokens and a margin
     completion_kwargs: {max_tokens: 4096}

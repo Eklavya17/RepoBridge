@@ -31,3 +31,6 @@ Thumbs.db
 
 # Downloaded benchmark metadata (select_subset.py fetch); task lists stay tracked
 testing/benchmarks/*/data/
+
+# Planted-bug cases: mutated copies of whole repositories, rebuilt from testing/planted/manifest.json
+testing/planted/cases/

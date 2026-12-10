@@ -1,0 +1,26 @@
+# Repositories for planted bugs (testing/planted/make_planted.py).
+#
+# Rules for a repository here: pure Python, flat layout (the package is a top-level directory,
+# not under src/, so pytest imports the copy being tested), no dependencies beyond pytest, and a
+# test suite that runs in about a minute. `ref` is a branch or tag; the commit actually used is
+# written to the manifest, which is the record of what was run.
+
+[[repo]]
+name = "boltons"
+url = "https://github.com/mahmoud/boltons"
+ref = "master"
+
+[[repo]]
+name = "toolz"
+url = "https://github.com/pytoolz/toolz"
+ref = "master"
+
+[[repo]]
+name = "markdown"
+url = "https://github.com/Python-Markdown/markdown"
+ref = "master"
+
+[[repo]]
+name = "more-itertools"
+url = "https://github.com/more-itertools/more-itertools"
+ref = "master"

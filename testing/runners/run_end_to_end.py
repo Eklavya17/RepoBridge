@@ -5,6 +5,11 @@ summary table. Model replies are recorded (or replayed) so the run can be repeat
     uv run python testing/runners/run_end_to_end.py --replay tests/cassettes/e2e_fixtures.json
     uv run python testing/runners/run_end_to_end.py --budgets 6000 frac:0.4 --contexts graph files
 
+Planted bugs in real repositories (testing/planted/make_planted.py), with an API model:
+
+    uv run python testing/runners/run_end_to_end.py --fixtures-dir testing/planted/cases \\
+        --models openai:gpt-4o-mini --contexts graph traced --budgets 6000 --arms none
+
 Budgets: a number is tokens; ``frac:X`` is X times the fixture's total code tokens (tight
 budgets make a tiny repo behave like a large one, where not everything fits).
 Results go to testing/results/e2e/<run-id>/ (gitignored).
@@ -76,6 +81,9 @@ def planted_wrong_prior(gt: dict) -> PriorAttempt:
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawTextHelpFormatter)
     ap.add_argument("--fixtures", nargs="*")
+    ap.add_argument(
+        "--fixtures-dir", type=Path, default=FIXTURES, help="folder of <case>/ground_truth.toml"
+    )
     ap.add_argument("--contexts", nargs="*", default=["graph", "files"])
     ap.add_argument("--budgets", nargs="*", default=["6000", "frac:0.4"])
     ap.add_argument("--models", nargs="*", default=["qwen2.5:1.5b", "gemma4:e4b"])
@@ -103,13 +111,13 @@ def main(argv: list[str] | None = None) -> int:
     out.mkdir(parents=True, exist_ok=True)
     clients = clients_for(args.models, args.record, args.replay)
     rows = []
-    for gt_path in sorted(FIXTURES.glob("*/ground_truth.toml")):
+    for gt_path in sorted(args.fixtures_dir.glob("*/ground_truth.toml")):
         name = gt_path.parent.name
         if args.fixtures and name not in args.fixtures:
             continue
         gt = tomllib.loads(gt_path.read_text(encoding="utf-8"))
         repo = gt_path.parent / "repo"
-        test = node_id(gt["task"]["test"])
+        test = gt["task"].get("node_id") or node_id(gt["task"]["test"])
         for spec in args.budgets:
             budget = resolve_budget(spec, repo)
             for context, arm in [(c, a) for c in args.contexts for a in args.arms]:

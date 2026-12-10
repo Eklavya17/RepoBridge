@@ -1,0 +1,119 @@
+# Pinned task list, written by testing/benchmarks/select_subset.py. Do not edit by hand:
+# rerun the script. This file, not the seed, is the record of what was run.
+
+name = "swe-bench-lite-heldout"
+dataset = "princeton-nlp/SWE-bench_Lite"
+split = "test"
+revision = "6ec7bb89b9342f664a54a6e0a6ea6501d3437cc2"
+data_sha256 = "861f9cef463eb96ed48ddd602eb6cc5753e8860c93dd3ea5c13473bfab5c01e3"
+data_file = "princeton-nlp__SWE-bench_Lite.jsonl"
+selected_at = "2026-12-10"
+
+[selection]
+rule = "largest (repo, version) groups, one per repo; seeded random, round-robin"
+envs = 3
+n = 10
+seed = 528
+excluded_lists = ["swe-bench-lite-pilot.toml"]
+environments = ["django/django@3.1", "matplotlib/matplotlib@3.6", "sympy/sympy@1.1"]
+tasks_with_traceback = 3
+
+[[task]]
+instance_id = "django__django-11905"
+repo = "django/django"
+version = "3.1"
+base_commit = "2f72480fbd27896c986c45193e1603e35c0b19a7"
+traceback_in_issue = false
+gold_files = ["django/db/models/lookups.py"]
+gold_scopes = ["IsNull"]
+fail_to_pass = 2
+
+[[task]]
+instance_id = "django__django-11910"
+repo = "django/django"
+version = "3.1"
+base_commit = "d232fd76a85870daf345fd8f8d617fe7802ae194"
+traceback_in_issue = false
+gold_files = ["django/db/migrations/autodetector.py"]
+gold_scopes = ["generate_altered_fields"]
+fail_to_pass = 1
+
+[[task]]
+instance_id = "django__django-12125"
+repo = "django/django"
+version = "3.1"
+base_commit = "89d41cba392b759732ba9f1db4ff29ed47da6a56"
+traceback_in_issue = false
+gold_files = ["django/db/migrations/serializer.py"]
+gold_scopes = ["serialize"]
+fail_to_pass = 2
+
+[[task]]
+instance_id = "django__django-12747"
+repo = "django/django"
+version = "3.1"
+base_commit = "c86201b6ed4f8256b0a0520c08aa674f623d4127"
+traceback_in_issue = false
+gold_files = ["django/db/models/deletion.py"]
+gold_scopes = ["delete"]
+fail_to_pass = 3
+
+[[task]]
+instance_id = "matplotlib__matplotlib-24149"
+repo = "matplotlib/matplotlib"
+version = "3.6"
+base_commit = "af39f1edffcd828f05cfdd04f2e59506bb4a27bc"
+traceback_in_issue = true
+gold_files = ["lib/matplotlib/axes/_axes.py"]
+gold_scopes = ["_convert_dx"]
+fail_to_pass = 1
+
+[[task]]
+instance_id = "matplotlib__matplotlib-25079"
+repo = "matplotlib/matplotlib"
+version = "3.6"
+base_commit = "66f7956984cbfc3647e867c6e5fde889a89c64ef"
+traceback_in_issue = true
+gold_files = ["lib/matplotlib/colors.py"]
+gold_scopes = ["inverse"]
+fail_to_pass = 1
+
+[[task]]
+instance_id = "sympy__sympy-11870"
+repo = "sympy/sympy"
+version = "1.1"
+base_commit = "5c2e1f96a7ff562d4a778f4ca9ffc9c81557197e"
+traceback_in_issue = false
+gold_files = ["sympy/functions/elementary/trigonometric.py"]
+gold_scopes = ["_eval_rewrite_as_csc", "_eval_rewrite_as_jn"]
+fail_to_pass = 1
+
+[[task]]
+instance_id = "sympy__sympy-13043"
+repo = "sympy/sympy"
+version = "1.1"
+base_commit = "a3389a25ec84d36f5cf04a4f2562d820f131db64"
+traceback_in_issue = false
+gold_files = ["sympy/integrals/intpoly.py"]
+gold_scopes = ["decompose"]
+fail_to_pass = 1
+
+[[task]]
+instance_id = "sympy__sympy-13971"
+repo = "sympy/sympy"
+version = "1.1"
+base_commit = "84c125972ad535b2dfb245f8d311d347b45e5b8a"
+traceback_in_issue = false
+gold_files = ["sympy/printing/latex.py"]
+gold_scopes = ["_print_SeqFormula"]
+fail_to_pass = 1
+
+[[task]]
+instance_id = "sympy__sympy-14396"
+repo = "sympy/sympy"
+version = "1.1"
+base_commit = "f35ad6411f86a15dd78db39c29d1e5291f66f9b5"
+traceback_in_issue = true
+gold_files = ["sympy/polys/polyoptions.py"]
+gold_scopes = ["Domain", "preprocess"]
+fail_to_pass = 1

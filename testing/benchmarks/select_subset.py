@@ -23,6 +23,14 @@ the metadata (traceback in the issue, files and functions the gold patch changes
 FAIL_TO_PASS tests) so results can be split by them later. The crash-to-fix graph distance
 (docs/evaluation.md §6.5) needs the repository checked out and is added by a later step.
 
+Held-out sets: ``--exclude <task list.toml> ...`` drops every task already in those lists. The
+environment groups are still chosen from all rows, so a held-out set uses the same repositories
+and images as the list it is held out from:
+
+    uv run python testing/benchmarks/select_subset.py select --name swe-bench-lite-heldout \\
+        --data testing/benchmarks/debugging/data/princeton-nlp__SWE-bench_Lite.jsonl \\
+        --envs 3 --n 10 --seed 528 --exclude testing/benchmarks/debugging/swe-bench-lite-pilot.toml
+
 Moving to a bigger machine: copy the task list file and run the same tasks there. To grow the
 subset, rerun ``select`` with a larger ``--envs`` or ``--n`` on the same data file. The task
 list file, not the seed, is the record of what was run.
@@ -132,13 +140,29 @@ def choose_envs(rows: list[dict], envs: int) -> list[tuple[str, str]]:
     return chosen
 
 
-def select(rows: list[dict], envs: int, n: int, seed: int) -> list[dict]:
+def excluded_ids(task_lists: list[Path]) -> set[str]:
+    """Instance IDs in earlier task lists (``[[task]] instance_id``)."""
+    import tomllib
+
+    out: set[str] = set()
+    for p in task_lists:
+        out |= {t["instance_id"] for t in tomllib.loads(p.read_text(encoding="utf-8"))["task"]}
+    return out
+
+
+def select(
+    rows: list[dict], envs: int, n: int, seed: int, exclude: set[str] | frozenset = frozenset()
+) -> list[dict]:
     """Pick ``n`` tasks from the chosen environment groups: shuffle each group with ``seed``,
-    then take tasks round-robin across groups so they are spread as evenly as possible."""
+    then take tasks round-robin across groups so they are spread as evenly as possible.
+    Groups are chosen from all rows; tasks in ``exclude`` are then left out (held-out sets)."""
     rng = random.Random(seed)
     groups = {}
     for key in choose_envs(rows, envs):
-        members = sorted((r for r in rows if env_key(r) == key), key=lambda r: r["instance_id"])
+        members = sorted(
+            (r for r in rows if env_key(r) == key and r["instance_id"] not in exclude),
+            key=lambda r: r["instance_id"],
+        )
         rng.shuffle(members)
         groups[key] = members
     picked: list[dict] = []
@@ -176,6 +200,7 @@ def render_task_list(name: str, data: Path, meta: dict, args: dict, picked: list
         f"envs = {args['envs']}",
         f"n = {args['n']}",
         f"seed = {args['seed']}",
+        f"excluded_lists = {_toml_list([Path(p).name for p in args.get('exclude') or []])}",
         f"environments = {_toml_list([f'{r}@{v}' for r, v in envs])}",
         f"tasks_with_traceback = {sum(tags(r)['traceback_in_issue'] for r in picked)}",
         "",
@@ -217,6 +242,9 @@ def main(argv: list[str] | None = None) -> int:
     s.add_argument("--n", type=int, default=20)
     s.add_argument("--seed", type=int, default=527)
     s.add_argument("--out", type=Path, default=HERE / "debugging")
+    s.add_argument(
+        "--exclude", type=Path, nargs="*", default=[], help="task lists whose tasks are left out"
+    )
 
     args = ap.parse_args(argv)
     if args.cmd == "fetch":
@@ -227,7 +255,7 @@ def main(argv: list[str] | None = None) -> int:
     rows = load_rows(args.data)
     meta_path = args.data.with_suffix(".meta.json")
     meta = json.loads(meta_path.read_text(encoding="utf-8")) if meta_path.exists() else {}
-    picked = select(rows, args.envs, args.n, args.seed)
+    picked = select(rows, args.envs, args.n, args.seed, excluded_ids(args.exclude))
     text = render_task_list(args.name, args.data, meta, vars(args), picked)
     out = args.out / f"{args.name}.toml"
     out.write_text(text, encoding="utf-8")

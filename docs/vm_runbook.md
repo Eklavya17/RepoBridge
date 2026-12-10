@@ -57,3 +57,45 @@ Outputs, under `testing/results/arise_compare/` (gitignored): `instances/instanc
 
 Bring back `testing/results/arise_compare/`, `pip freeze` of the three venvs, `ollama --version`,
 and `nvidia-smi`.
+
+## The 20-case set with an API model (added 2026-12-10)
+
+Ten held-out SWE-bench Lite tasks plus ten planted bugs in real repositories, run with
+`gpt-4o-mini` through the OpenAI API.
+
+**API key.** On the VM, in the RepoBridge checkout:
+
+```
+cp .env.example .env     # .env is gitignored
+nano .env                # set OPENAI_API_KEY=...
+```
+
+Both scripts below load `.env`. The key is never written to a config: SWE-agent's model file
+says `api_key: $OPENAI_API_KEY` and reads the environment. Set a monthly limit on the OpenAI
+account too.
+
+**1. Ten held-out Lite tasks** (`testing/benchmarks/debugging/swe-bench-lite-heldout.toml`, seed
+528, none in the pilot, same three environments):
+
+```
+bash scripts/vm/run_compare.sh apr openai/gpt-4o-mini heldout "S0 S0R S1 S2"
+```
+
+Each task stops at `RB_COST_PER_TASK` dollars (default 0.50), each system at `RB_COST_TOTAL`
+(default 10). Expected cost for 40 runs: a few dollars to about $15, depending on how many
+tasks use all 30 calls.
+
+**2. Ten planted bugs** (`testing/planted/`):
+
+```
+bash scripts/vm/run_planted.sh                  # builds the cases once, then runs C2 and C2T
+```
+
+The first run searches for cases (it runs the repositories' test suites many times; tens of
+minutes) and writes `testing/planted/manifest.json`. Commit the manifest: it is the record of
+the set, and `make_planted.py --rebuild` recreates the cases from it. The rules are in
+`make_planted.py`'s docstring and were fixed before any case was generated.
+
+**What 20 cases can show.** With 10 paired tasks, a difference is significant (exact McNemar,
+p < 0.05) only if one system wins at least 6 tasks and loses none. Report smaller differences as
+a trend.
